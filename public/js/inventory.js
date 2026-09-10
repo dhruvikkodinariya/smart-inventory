@@ -125,6 +125,15 @@ document.addEventListener('DOMContentLoaded', () => {
                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path></svg>
                    </button>` : '';
 
+            // Show Restock button only for Low Stock or Out of Stock items
+            const restockBtn = (status === 'Low Stock' || status === 'Out of Stock')
+                ? `<button class="btn-icon" onclick="restockProduct('${p.id}')" title="Restock" style="color:#34d399;">
+                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                       <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
+                       <path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 013.51 15"/>
+                     </svg>
+                   </button>` : '';
+
             return `
             <tr>
                 <td style="color:var(--text-secondary)">${i + 1}</td>
@@ -137,6 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td style="color:var(--text-secondary)">${formatCurrency(p.costPrice)}</td>
                 <td><span class="badge ${badgeClass}">${status}</span></td>
                 <td class="table-actions">
+                    ${restockBtn}
                     <button class="btn-icon text-info" onclick="editProduct('${p.id}')" title="Edit">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                     </button>
@@ -195,6 +205,53 @@ document.addEventListener('DOMContentLoaded', () => {
             await loadProducts();
         } catch (err) {
             showToast('Error: ' + (err.message || 'Update failed'), 'error');
+        }
+    });
+
+    // ── Restock Product ────────────────────────────────────────────────────
+    window.restockProduct = (id) => {
+        const p = products.find(x => x.id === id);
+        if (!p) return;
+        document.getElementById('restock-product-id').value = p.id;
+        document.getElementById('restock-product-name').textContent = p.productName || '';
+        document.getElementById('restock-current-stock').textContent = p.currentStock;
+        document.getElementById('restock-qty').value = '';
+        document.getElementById('restock-new-total').textContent = '—';
+        showModal('restock-modal');
+    };
+
+    // Live preview: current + entered qty
+    document.getElementById('restock-qty')?.addEventListener('input', () => {
+        const currentStockEl = document.getElementById('restock-current-stock');
+        const current = Number(currentStockEl?.textContent || 0);
+        const qty     = Number(document.getElementById('restock-qty').value || 0);
+        document.getElementById('restock-new-total').textContent =
+            qty > 0 ? `${current + qty} units` : '—';
+    });
+
+    // Restock form submit
+    document.getElementById('restock-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id  = document.getElementById('restock-product-id').value;
+        const p   = products.find(x => x.id === id);
+        if (!p) return;
+        const qty = Number(document.getElementById('restock-qty').value);
+        if (!qty || qty < 1) { showToast('Please enter a valid quantity', 'error'); return; }
+
+        const newStock = p.currentStock + qty;
+        const btn = document.getElementById('restock-submit-btn');
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+        try {
+            await API.inventory.update(id, { currentStock: newStock });
+            showToast(`✅ Restocked! ${p.productName} is now at ${newStock} units.`);
+            hideModal('restock-modal');
+            await loadProducts();
+        } catch (err) {
+            showToast('Error: ' + (err.message || 'Restock failed'), 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '✅ Confirm Restock';
         }
     });
 
