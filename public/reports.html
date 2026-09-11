@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sales Report — StockSense</title>
+    <meta name="description" content="StockSense Sales Report — Filter, analyse and export your sales data as Excel or PDF.">
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/tables.css">
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="js/firebase-client-config.js"></script>
+    <script>firebase.initializeApp(FIREBASE_CONFIG);</script>
+    <!-- SheetJS for Excel export — no npm install needed -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <!-- ApexCharts for the mini trend chart -->
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <style>
+        /* ─── Report Filters Bar ─────────────────────────────────────────── */
+        .report-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            align-items: flex-end;
+            margin-bottom: 1.5rem;
+        }
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+        .filter-group label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+        }
+        .filter-group .form-control {
+            min-width: 140px;
+            padding: 0.5rem 0.85rem;
+            font-size: 0.85rem;
+        }
+        #custom-range-inputs {
+            display: flex;
+            gap: 0.5rem;
+            align-items: flex-end;
+        }
+
+        /* ─── Stat Cards Row ─────────────────────────────────────────────── */
+        .report-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .rstat {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px;
+            padding: 1.1rem 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+            transition: border-color 0.2s, transform 0.2s;
+        }
+        .rstat:hover { border-color: rgba(99,102,241,0.4); transform: translateY(-2px); }
+        .rstat-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+        }
+        .rstat-value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.1;
+        }
+        .rstat-value.green { color: #34d399; }
+        .rstat-value.blue  { color: #60a5fa; }
+        .rstat-value.purple{ color: #a78bfa; }
+
+        /* ─── Export Buttons ─────────────────────────────────────────────── */
+        .export-row {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin-bottom: 1.5rem;
+        }
+        .btn-export {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.55rem 1.1rem;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+        }
+        .btn-export.excel {
+            background: rgba(16,185,129,0.15);
+            border: 1px solid rgba(16,185,129,0.3);
+            color: #34d399;
+        }
+        .btn-export.excel:hover { background: rgba(16,185,129,0.25); }
+        .btn-export.pdf {
+            background: rgba(239,68,68,0.12);
+            border: 1px solid rgba(239,68,68,0.25);
+            color: #f87171;
+        }
+        .btn-export.pdf:hover { background: rgba(239,68,68,0.22); }
+        .btn-export:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* ─── Chart + Table Layout ───────────────────────────────────────── */
+        .report-body {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.25rem;
+        }
+        .report-chart-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 16px;
+            padding: 1.25rem 1.5rem;
+        }
+        .report-chart-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 0.75rem;
+        }
+
+        /* ─── Product Summary Table ──────────────────────────────────────── */
+        .top-products-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+        }
+        @media (max-width: 900px) { .top-products-grid { grid-template-columns: 1fr; } }
+
+        .empty-report {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+        .empty-report .big-icon { font-size: 3rem; margin-bottom: 0.75rem; }
+
+        /* ─── Loading skeleton pulse ─────────────────────────────────────── */
+        @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:.8} }
+        .skeleton { background:rgba(255,255,255,0.06); border-radius:8px; animation:pulse 1.4s infinite; }
+    </style>
+</head>
+<body>
+
+    <!-- Dynamic Header -->
+    <div id="site-header"></div>
+
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-logo">
+        <div style="display:flex;align-items:center;gap:10px;padding:1.2rem 1.25rem 1rem 1.25rem;">
+          <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs><linearGradient id="ssG" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#8b5cf6"/></linearGradient></defs>
+            <rect width="36" height="36" rx="9" fill="url(#ssG)"/>
+            <rect x="7"  y="21" width="5" height="8"  rx="1.5" fill="white" opacity="0.6"/>
+            <rect x="15" y="16" width="5" height="13" rx="1.5" fill="white" opacity="0.8"/>
+            <rect x="23" y="11" width="5" height="18" rx="1.5" fill="white"/>
+            <polyline points="9,19 17,13 25,8 32,4" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+            <polygon points="32,4 26,6 30,11" fill="white"/>
+          </svg>
+          <div style="line-height:1.2;">
+            <div style="font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:1.05rem;font-weight:700;color:#f1f5f9;letter-spacing:-0.4px;"><span style="color:#f1f5f9;">Stock</span><span style="color:#818cf8;">Sense</span></div>
+            <div style="font-size:0.58rem;font-weight:500;color:#475569;letter-spacing:1.2px;text-transform:uppercase;">Smart Inventory</div>
+          </div>
+        </div>
+        </div>
+        <div id="business-name-badge" style="margin:-0.5rem 1rem 1rem 1rem;padding:0.4rem 0.75rem;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);border-radius:8px;font-size:0.75rem;color:var(--primary);font-weight:600;text-align:center;display:none;">🏢 <span id="business-name-text"></span></div>
+        <ul class="nav-links">
+            <li><a href="home.html" class="nav-item" data-page="home">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> Home
+            </a></li>
+            <li><a href="dashboard.html" class="nav-item" data-page="dashboard">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> Dashboard
+            </a></li>
+            <li><a href="inventory.html" class="nav-item" data-page="inventory">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 002 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0020 16z"/></svg> Inventory
+            </a></li>
+            <li><a href="sales.html" class="nav-item" data-page="sales">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg> Log Sale
+            </a></li>
+            <li><a href="reports.html" class="nav-item" data-page="reports">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg> Reports
+            </a></li>
+            <li><a href="analytics.html" class="nav-item" data-page="analytics">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Analytics
+            </a></li>
+            <li><a href="notices.html" class="nav-item" data-page="notices">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Notices
+            </a></li>
+        </ul>
+        <div class="sidebar-bottom">
+            <div class="user-info">
+                <div class="user-name" id="user-name">Loading...</div>
+                <div class="user-role" id="user-role">Role</div>
+            </div>
+            <button class="logout-btn" onclick="logout()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout
+            </button>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">📊 Sales Report</h1>
+                <p class="page-subtitle">Filter, analyse and export your sales data.</p>
+            </div>
+        </header>
+
+        <!-- ── Filters ──────────────────────────────────────────────────── -->
+        <div class="glass-card" style="margin-bottom:1.5rem;padding:1.25rem 1.5rem;">
+            <div class="report-filters" id="report-filters">
+                <div class="filter-group">
+                    <label>Date Range</label>
+                    <select id="range-select" class="form-control">
+                        <option value="today">Today</option>
+                        <option value="week">Last 7 Days</option>
+                        <option value="month" selected>This Month</option>
+                        <option value="quarter">Last 3 Months</option>
+                        <option value="year">This Year</option>
+                        <option value="custom">Custom Range</option>
+                    </select>
+                </div>
+                <div id="custom-range-inputs" style="display:none;">
+                    <div class="filter-group">
+                        <label>From</label>
+                        <input type="date" id="date-from" class="form-control">
+                    </div>
+                    <div class="filter-group">
+                        <label>To</label>
+                        <input type="date" id="date-to" class="form-control">
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <label>Category</label>
+                    <select id="category-select" class="form-control">
+                        <option value="">All Categories</option>
+                    </select>
+                </div>
+                <div class="filter-group" style="justify-content:flex-end;">
+                    <label>&nbsp;</label>
+                    <button class="btn btn-primary" id="btn-generate" style="height:38px;padding:0 1.25rem;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:4px"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                        Generate Report
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Summary Stats ─────────────────────────────────────────────── -->
+        <div class="report-stats" id="report-stats" style="display:none;">
+            <div class="rstat">
+                <div class="rstat-label">💰 Total Revenue</div>
+                <div class="rstat-value green" id="rs-revenue">—</div>
+            </div>
+            <div class="rstat">
+                <div class="rstat-label">🛒 Transactions</div>
+                <div class="rstat-value blue" id="rs-transactions">—</div>
+            </div>
+            <div class="rstat">
+                <div class="rstat-label">📦 Units Sold</div>
+                <div class="rstat-value purple" id="rs-units">—</div>
+            </div>
+            <div class="rstat">
+                <div class="rstat-label">🏷️ Avg. Order Value</div>
+                <div class="rstat-value" id="rs-avg">—</div>
+            </div>
+            <div class="rstat">
+                <div class="rstat-label">🥇 Top Product</div>
+                <div class="rstat-value" id="rs-top" style="font-size:1rem;">—</div>
+            </div>
+        </div>
+
+        <!-- ── Export Buttons ────────────────────────────────────────────── -->
+        <div class="export-row" id="export-row" style="display:none;">
+            <button class="btn-export excel" id="btn-excel">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Export to Excel (.xlsx)
+            </button>
+            <button class="btn-export pdf" id="btn-pdf">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                Print / Save as PDF
+            </button>
+        </div>
+
+        <!-- ── Report Body ────────────────────────────────────────────────── -->
+        <div id="report-body" style="display:none;">
+            <!-- Mini daily trend chart -->
+            <div class="report-chart-card" style="margin-bottom:1.25rem;">
+                <div class="report-chart-title">📈 Daily Revenue Trend</div>
+                <div id="report-trend-chart" style="min-height:200px;"></div>
+            </div>
+
+            <!-- Top Products + Full Transactions Side-by-Side -->
+            <div class="top-products-grid">
+                <!-- Top Products by Revenue -->
+                <div class="glass-card" style="padding:1.25rem 1.5rem;">
+                    <h3 style="font-size:0.9rem;font-weight:700;color:var(--text-primary);margin-bottom:1rem;">🥇 Top Products by Revenue</h3>
+                    <div id="top-products-list"></div>
+                </div>
+
+                <!-- Category Breakdown -->
+                <div class="glass-card" style="padding:1.25rem 1.5rem;">
+                    <h3 style="font-size:0.9rem;font-weight:700;color:var(--text-primary);margin-bottom:1rem;">🏷️ Revenue by Category</h3>
+                    <div id="category-breakdown-list"></div>
+                </div>
+            </div>
+
+            <!-- Full Transactions Table -->
+            <div class="glass-card" style="margin-top:1.25rem;">
+                <div class="table-toolbar" style="padding:1rem 1.25rem 0;">
+                    <h3 style="font-size:0.9rem;font-weight:700;color:var(--text-primary);">📋 All Transactions</h3>
+                    <input type="text" id="txn-search" class="form-control" placeholder="🔍 Search product..." style="max-width:240px;">
+                </div>
+                <div class="table-container">
+                    <table class="data-table" id="transactions-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Product</th>
+                                <th>Category</th>
+                                <th>Qty</th>
+                                <th>Unit Price</th>
+                                <th>Total</th>
+                                <th>Date</th>
+                                <th>By</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactions-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Empty/Initial state -->
+        <div id="report-empty" class="glass-card" style="margin-top:0;">
+            <div class="empty-report">
+                <div class="big-icon">📊</div>
+                <p>Select filters above and click <strong>Generate Report</strong> to see your sales data.</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Dynamic Footer -->
+    <div id="site-footer"></div>
+
+    <script src="js/components.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/reports.js"></script>
+</body>
+</html>

@@ -146,4 +146,51 @@ router.get('/by-category', verifyToken, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+// GET /expiring-soon — items expiring within 90 days
+router.get('/expiring-soon', verifyToken, async (req, res, next) => {
+  try {
+    const { businessId } = req.user;
+    const nowMs     = Date.now();
+    const in90days  = nowMs + 90 * 24 * 60 * 60 * 1000;
+
+    const snapshot = await bizCol(businessId, 'inventory').get();
+    const expiring = [];
+
+    snapshot.forEach(doc => {
+      const item = { id: doc.id, ...doc.data() };
+      if (!item.expiryDate) return;
+
+      // Handle both Firestore Timestamp and raw date strings
+      const expiryMs = item.expiryDate._seconds
+        ? item.expiryDate._seconds * 1000
+        : item.expiryDate.seconds
+          ? item.expiryDate.seconds * 1000
+          : new Date(item.expiryDate).getTime();
+
+      if (isNaN(expiryMs) || expiryMs > in90days) return;
+
+      const daysLeft = Math.ceil((expiryMs - nowMs) / (1000 * 60 * 60 * 24));
+
+      let urgency = 'soon';               // 31–90 days
+      if (daysLeft <= 0)  urgency = 'expired';
+      else if (daysLeft <= 7)  urgency = 'critical';
+      else if (daysLeft <= 30) urgency = 'warning';
+
+      expiring.push({ ...item, expiryMs, daysLeft, urgency });
+    });
+
+    expiring.sort((a, b) => a.expiryMs - b.expiryMs);
+
+    res.json({
+      expiring,
+      counts: {
+        expired:  expiring.filter(i => i.urgency === 'expired').length,
+        critical: expiring.filter(i => i.urgency === 'critical').length,
+        warning:  expiring.filter(i => i.urgency === 'warning').length,
+        soon:     expiring.filter(i => i.urgency === 'soon').length,
+      }
+    });
+  } catch (error) { next(error); }
+});
+
 module.exports = router;

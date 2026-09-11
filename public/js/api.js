@@ -77,11 +77,12 @@ const API = {
     getAll: ()     => apiFetch('/api/sales')
   },
   analytics: {
-    deadStock:  () => apiFetch('/api/analytics/dead-stock'),
-    lowStock:   () => apiFetch('/api/analytics/low-stock'),
-    summary:    () => apiFetch('/api/analytics/summary'),
-    salesTrend: () => apiFetch('/api/analytics/sales-trend'),
-    byCategory: () => apiFetch('/api/analytics/by-category')
+    deadStock:    () => apiFetch('/api/analytics/dead-stock'),
+    lowStock:     () => apiFetch('/api/analytics/low-stock'),
+    summary:      () => apiFetch('/api/analytics/summary'),
+    salesTrend:   () => apiFetch('/api/analytics/sales-trend'),
+    byCategory:   () => apiFetch('/api/analytics/by-category'),
+    expiringSoon: () => apiFetch('/api/analytics/expiring-soon')
   },
   notices: {
     getAll: () => apiFetch('/api/notices'),
@@ -91,6 +92,9 @@ const API = {
   otp: {
     send:   (data) => apiFetch('/api/auth/send-otp',   { method: 'POST', body: JSON.stringify(data) }),
     verify: (data) => apiFetch('/api/auth/verify-otp', { method: 'POST', body: JSON.stringify(data) })
+  },
+  reports: {
+    sales: (params) => apiFetch('/api/reports/sales' + (params ? '?' + new URLSearchParams(params) : ''))
   },
   seed: () => apiFetch('/api/seed', { method: 'POST' })
 };
