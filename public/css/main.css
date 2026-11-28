@@ -266,9 +266,14 @@ body::after {
     .stats-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 768px) {
-    .sidebar { transform: translateX(-100%); top: 56px; }
+    .sidebar { transform: translateX(-100%); top: 56px; z-index: 150; background: rgba(10, 14, 26, 0.96); }
+    .sidebar.open { transform: translateX(0); box-shadow: 12px 0 40px rgba(0, 0, 0, 0.6); }
     .main-content { margin-left: 0; padding: 1rem; padding-top: calc(56px + 1rem); }
     .stats-grid { grid-template-columns: 1fr; }
+    .page-header { flex-wrap: wrap; gap: 1rem; }
+    .page-title { font-size: 1.45rem; }
+    .modal-container { margin: 1rem; max-width: calc(100vw - 2rem); }
+    .table-toolbar .form-control { width: 100%; min-width: 0; }
 }
 
 /* == EXTENDED STYLES == */

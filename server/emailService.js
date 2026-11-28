@@ -29,12 +29,8 @@ function createGmailTransporter() {
 
 /**
  * Creates an Ethereal (fake/test) transporter on-the-fly.
- * Ethereal is a free fake SMTP service by the Nodemailer team.
- * Emails are NOT delivered to real inboxes — instead you get a
- * preview URL in the console to view the email in your browser.
  */
 async function createEtherealTransporter() {
-  // Generate a disposable test account at ethereal.email
   const testAccount = await nodemailer.createTestAccount();
   console.log('\n┌─────────────────────────────────────────────────────┐');
   console.log('│  📧  ETHEREAL TEST EMAIL ACCOUNT CREATED             │');
@@ -56,14 +52,6 @@ async function createEtherealTransporter() {
 
 /**
  * Sends a branded OTP verification email to the specified address.
- *
- * If real SMTP is configured in .env → sends via Gmail.
- * Otherwise              → sends via Ethereal fake SMTP (for testing).
- *   A preview URL is printed in the console so you can view the email.
- *
- * @param {string} toEmail  - Recipient email address
- * @param {string} otp      - 6-digit OTP code
- * @param {string} userName - Recipient's name (optional)
  */
 async function sendOtpEmail(toEmail, otp, userName = 'User') {
   const usingReal = isSmtpConfigured();
@@ -142,7 +130,6 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
   const info = await transporter.sendMail(mailOptions);
 
   if (!usingReal) {
-    // Print the Ethereal preview URL — open this link to see the email!
     const previewUrl = nodemailer.getTestMessageUrl(info);
     console.log('\n╔═══════════════════════════════════════════════════════╗');
     console.log('║  🧪  TEST OTP EMAIL SENT (Ethereal - not real)        ║');
@@ -160,4 +147,208 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
   return { info, previewUrl: !usingReal ? nodemailer.getTestMessageUrl(info) : null };
 }
 
-module.exports = { sendOtpEmail, isSmtpConfigured };
+/**
+ * ─────────────────────────────────────────────────────────────────────────────
+ * sendStockAlertEmail — Sends a StockSense inventory alert email to the manager.
+ *
+ * Like Google's security notification emails — branded, clear, actionable.
+ *
+ * @param {string} toEmail      — Manager's email address
+ * @param {string} managerName  — Manager's display name
+ * @param {object} alertSummary — { expired: [], critical: [], lowStock: [], deadStock: [] }
+ * @param {string} businessName — Business name for context
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+async function sendStockAlertEmail(toEmail, managerName, alertSummary, businessName = 'Your Store') {
+  const usingReal   = isSmtpConfigured();
+  const transporter = usingReal ? createGmailTransporter() : await createEtherealTransporter();
+  const fromName    = process.env.SMTP_FROM_NAME || 'StockSense';
+  const fromEmail   = usingReal ? process.env.SMTP_EMAIL : 'stocksense@ethereal.example';
+
+  const { expired = [], critical = [], lowStock = [], deadStock = [] } = alertSummary;
+  const totalAlerts = expired.length + critical.length + lowStock.length + deadStock.length;
+
+  if (totalAlerts === 0) return null; // Nothing to send
+
+  // ── Build HTML table rows helper ────────────────────────────────────────
+  const tableRows = (items, color, icon) =>
+    items.map(i => `
+      <tr>
+        <td style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.05);">
+          <span style="font-weight:600;color:#f1f5f9;">${i.productName || i.name}</span>
+          <span style="font-size:11px;color:#64748b;margin-left:6px;">${i.categoryName || ''}</span>
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.05);text-align:center;color:#94a3b8;font-size:13px;">
+          ${i.currentStock ?? i.stock ?? '—'} units
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.05);text-align:right;">
+          <span style="color:${color};font-size:12px;font-weight:600;">${icon}</span>
+        </td>
+      </tr>`
+    ).join('');
+
+  // ── Build each alert section ─────────────────────────────────────────────
+  const sections = [];
+
+  if (expired.length > 0) {
+    sections.push(`
+      <div style="margin-bottom:24px;">
+        <div style="font-size:14px;font-weight:700;color:#f87171;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
+          ⛔ Expired Products <span style="background:rgba(239,68,68,0.15);border-radius:99px;padding:2px 10px;font-size:12px;">${expired.length}</span>
+        </div>
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.2);border-radius:10px;border-collapse:collapse;overflow:hidden;">
+          <thead><tr style="background:rgba(239,68,68,0.1);">
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Product</th>
+            <th style="padding:8px 12px;text-align:center;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Stock</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Status</th>
+          </tr></thead>
+          <tbody>${tableRows(expired, '#f87171', '⛔ EXPIRED')}</tbody>
+        </table>
+        <p style="color:#94a3b8;font-size:12px;margin-top:8px;">⚠️ Remove these items from shelves immediately to avoid customer issues.</p>
+      </div>`);
+  }
+
+  if (critical.length > 0) {
+    sections.push(`
+      <div style="margin-bottom:24px;">
+        <div style="font-size:14px;font-weight:700;color:#fb923c;margin-bottom:10px;">
+          🔴 Expiring Within 7 Days <span style="background:rgba(251,146,60,0.15);border-radius:99px;padding:2px 10px;font-size:12px;">${critical.length}</span>
+        </div>
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:rgba(251,146,60,0.06);border:1px solid rgba(251,146,60,0.2);border-radius:10px;border-collapse:collapse;overflow:hidden;">
+          <thead><tr style="background:rgba(251,146,60,0.1);">
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Product</th>
+            <th style="padding:8px 12px;text-align:center;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Stock</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Days Left</th>
+          </tr></thead>
+          <tbody>${tableRows(critical, '#fb923c', '🔴 Critical')}</tbody>
+        </table>
+        <p style="color:#94a3b8;font-size:12px;margin-top:8px;">💡 Consider running a sale or promotion to clear these quickly.</p>
+      </div>`);
+  }
+
+  if (lowStock.length > 0) {
+    sections.push(`
+      <div style="margin-bottom:24px;">
+        <div style="font-size:14px;font-weight:700;color:#fbbf24;margin-bottom:10px;">
+          ⚠️ Low Stock Alert <span style="background:rgba(251,191,36,0.15);border-radius:99px;padding:2px 10px;font-size:12px;">${lowStock.length}</span>
+        </div>
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:rgba(251,191,36,0.06);border:1px solid rgba(251,191,36,0.2);border-radius:10px;border-collapse:collapse;overflow:hidden;">
+          <thead><tr style="background:rgba(251,191,36,0.1);">
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Product</th>
+            <th style="padding:8px 12px;text-align:center;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Stock</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Status</th>
+          </tr></thead>
+          <tbody>${tableRows(lowStock, '#fbbf24', '⚠️ Low Stock')}</tbody>
+        </table>
+        <p style="color:#94a3b8;font-size:12px;margin-top:8px;">📦 Reorder these products to avoid stockouts.</p>
+      </div>`);
+  }
+
+  if (deadStock.length > 0) {
+    sections.push(`
+      <div style="margin-bottom:24px;">
+        <div style="font-size:14px;font-weight:700;color:#60a5fa;margin-bottom:10px;">
+          📦 Dead Stock (No sale in 90+ days) <span style="background:rgba(96,165,250,0.15);border-radius:99px;padding:2px 10px;font-size:12px;">${deadStock.length}</span>
+        </div>
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:rgba(96,165,250,0.06);border:1px solid rgba(96,165,250,0.2);border-radius:10px;border-collapse:collapse;overflow:hidden;">
+          <thead><tr style="background:rgba(96,165,250,0.1);">
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Product</th>
+            <th style="padding:8px 12px;text-align:center;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Stock</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Status</th>
+          </tr></thead>
+          <tbody>${tableRows(deadStock, '#60a5fa', '📦 Dead Stock')}</tbody>
+        </table>
+        <p style="color:#94a3b8;font-size:12px;margin-top:8px;">💰 Capital is locked in these items. Consider discounting or returning to supplier.</p>
+      </div>`);
+  }
+
+  const now = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'full', timeStyle: 'short' });
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+    <body style="margin:0;padding:0;background:#0a0e1a;font-family:'Segoe UI',Arial,sans-serif;">
+      <div style="max-width:620px;margin:0 auto;padding:32px 16px;">
+
+        <!-- Header -->
+        <div style="background:linear-gradient(135deg,#1e1b4b,#0a0e1a);border-radius:16px 16px 0 0;padding:28px 32px;border:1px solid rgba(99,102,241,0.25);border-bottom:none;text-align:center;">
+          <div style="font-size:24px;font-weight:700;color:#a78bfa;letter-spacing:-0.5px;">Stock<span style="font-weight:300;color:#94a3b8;">Sense</span></div>
+          <div style="color:#64748b;font-size:11px;margin-top:4px;letter-spacing:1px;text-transform:uppercase;">Smart Inventory · Alert System</div>
+        </div>
+
+        <!-- Body -->
+        <div style="background:#111827;border:1px solid rgba(99,102,241,0.2);border-top:none;border-radius:0 0 16px 16px;padding:32px;">
+
+          <!-- Alert Banner -->
+          <div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);border-radius:12px;padding:16px 20px;margin-bottom:28px;display:flex;align-items:center;gap:12px;">
+            <span style="font-size:28px;">🔔</span>
+            <div>
+              <div style="font-size:16px;font-weight:700;color:#f1f5f9;">Inventory Alert — Action Required</div>
+              <div style="color:#94a3b8;font-size:13px;margin-top:3px;">
+                Hello <strong style="color:#a78bfa;">${managerName}</strong>, your store <strong style="color:#818cf8;">${businessName}</strong> has
+                <strong style="color:#f87171;">${totalAlerts} item(s)</strong> that need your attention.
+              </div>
+            </div>
+          </div>
+
+          <!-- Alert Sections -->
+          ${sections.join('')}
+
+          <!-- CTA Button -->
+          <div style="text-align:center;margin-top:8px;margin-bottom:8px;">
+            <a href="${process.env.APP_URL || 'http://localhost:5000'}/dashboard.html"
+               style="display:inline-block;background:linear-gradient(135deg,#6366f1,#4f46e5);color:white;padding:14px 36px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;letter-spacing:0.3px;box-shadow:0 4px 15px rgba(99,102,241,0.4);">
+              🚀 Open StockSense Dashboard
+            </a>
+          </div>
+
+          <div style="text-align:center;margin-top:16px;color:#475569;font-size:12px;">
+            Generated on ${now} IST
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="text-align:center;padding:20px;color:#334155;font-size:11px;">
+          © ${new Date().getFullYear()} StockSense · Smart Inventory System<br>
+          You received this because you are a Manager/Admin of <strong>${businessName}</strong>.<br>
+          This is an automated alert. Please do not reply to this email.
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  const urgentCount = expired.length + critical.length;
+  const subject = urgentCount > 0
+    ? `🚨 [${businessName}] ${urgentCount} Urgent Inventory Alert(s) — StockSense`
+    : `📦 [${businessName}] Inventory Update — ${totalAlerts} Item(s) Need Attention`;
+
+  const mailOptions = {
+    from:    `"${fromName} Alerts" <${fromEmail}>`,
+    to:      toEmail,
+    subject,
+    html,
+    text: `StockSense Inventory Alert for ${businessName}\n\nExpired: ${expired.length}\nExpiring Critical: ${critical.length}\nLow Stock: ${lowStock.length}\nDead Stock: ${deadStock.length}\n\nTotal: ${totalAlerts} items need attention.\nOpen dashboard: ${process.env.APP_URL || 'http://localhost:5000'}/dashboard.html`,
+  };
+
+  const info = await transporter.sendMail(mailOptions);
+
+  if (!usingReal) {
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    console.log('\n╔═══════════════════════════════════════════════════════════╗');
+    console.log('║  📊  STOCK ALERT EMAIL SENT (Ethereal — test mode)        ║');
+    console.log(`║  To      : ${toEmail.substring(0, 46).padEnd(46)} ║`);
+    console.log(`║  Alerts  : ${totalAlerts} items (${expired.length} expired, ${critical.length} critical, ${lowStock.length} low, ${deadStock.length} dead)`.substring(0, 61).padEnd(61) + ' ║');
+    console.log('║                                                           ║');
+    console.log('║  👉 Preview URL:                                          ║');
+    console.log(`║  ${(previewUrl || 'N/A').substring(0, 57).padEnd(57)} ║`);
+    console.log('╚═══════════════════════════════════════════════════════════╝\n');
+    return { info, previewUrl };
+  }
+
+  console.log(`[StockAlert] Email sent to ${toEmail} — ${totalAlerts} alerts — ID: ${info.messageId}`);
+  return { info, previewUrl: null };
+}
+
+module.exports = { sendOtpEmail, sendStockAlertEmail, isSmtpConfigured };

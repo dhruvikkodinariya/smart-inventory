@@ -11,6 +11,7 @@ const analyticsRoutes = require('./routes/analytics');
 const seedRoutes = require('./routes/seed');
 const noticesRoutes  = require('./routes/notices');
 const reportsRoutes  = require('./routes/reports');
+const notificationsRoutes = require('./routes/notifications');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -28,6 +29,7 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/seed', seedRoutes);
 app.use('/api/notices', noticesRoutes);
 app.use('/api/reports', reportsRoutes);
+app.use('/api/notifications', notificationsRoutes);
 
 // Static files (assuming a React/Vue build will be in ../public)
 app.use(express.static(path.join(__dirname, '../public')));

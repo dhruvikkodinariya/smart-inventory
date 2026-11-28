@@ -18,7 +18,7 @@ const generateSeedData = () => {
   const daysAgo      = (n) => new Date(now - n * D);
 
   const products = [
-    // ── Electronics (12) — mostly no expiry, except batteries/bulbs ────────
+    // ── Electronics (12) ────────────────────────────────────────────────────
     { name: 'USB Cable',         cat: 'Electronics',     cp:   50, up:  150, expiry: null },
     { name: 'Wireless Mouse',    cat: 'Electronics',     cp:  300, up:  600, expiry: null },
     { name: 'Keyboard',          cat: 'Electronics',     cp:  400, up:  800, expiry: null },
@@ -32,7 +32,7 @@ const generateSeedData = () => {
     { name: 'Screen Protector',  cat: 'Electronics',     cp:   40, up:  200, expiry: daysFromNow(45) },  // 🔵 Soon
     { name: 'USB Hub',           cat: 'Electronics',     cp:  250, up:  500, expiry: null },
 
-    // ── Clothing (10) — no expiry ──────────────────────────────────────────
+    // ── Clothing (10) ────────────────────────────────────────────────────────
     { name: 'Cotton T-Shirt',    cat: 'Clothing',        cp:  150, up:  400, expiry: null },
     { name: 'Denim Jeans',       cat: 'Clothing',        cp:  600, up: 1200, expiry: null },
     { name: 'Formal Shirt',      cat: 'Clothing',        cp:  450, up:  900, expiry: null },
@@ -44,7 +44,7 @@ const generateSeedData = () => {
     { name: 'Saree',             cat: 'Clothing',        cp:  800, up: 2000, expiry: null },
     { name: 'Belt',              cat: 'Clothing',        cp:  150, up:  350, expiry: null },
 
-    // ── Food & Beverage (10) — all have realistic expiry dates ────────────
+    // ── Food & Beverage (10) ─────────────────────────────────────────────────
     { name: 'Basmati Rice 5kg',  cat: 'Food & Beverage', cp:  400, up:  550, expiry: daysAgo(3)      },  // ⛔ Expired 3 days ago
     { name: 'Wheat Flour 10kg',  cat: 'Food & Beverage', cp:  350, up:  420, expiry: daysFromNow(4)  },  // 🔴 Critical
     { name: 'Refined Oil 5L',    cat: 'Food & Beverage', cp:  600, up:  750, expiry: daysFromNow(18) },  // 🟡 Warning
@@ -56,7 +56,7 @@ const generateSeedData = () => {
     { name: 'Biscuits (Pack)',   cat: 'Food & Beverage', cp:   40, up:   60, expiry: daysFromNow(6)  },  // 🔴 Critical
     { name: 'Instant Noodles',   cat: 'Food & Beverage', cp:   45, up:   60, expiry: daysFromNow(30) },  // 🟡 Warning
 
-    // ── Stationery (10) — glue/markers have expiry ────────────────────────
+    // ── Stationery (10) ──────────────────────────────────────────────────────
     { name: 'Ballpoint Pens',    cat: 'Stationery',      cp:   30, up:   60, expiry: null },
     { name: 'Notebook A4',       cat: 'Stationery',      cp:   40, up:   80, expiry: null },
     { name: 'Stapler',           cat: 'Stationery',      cp:   80, up:  150, expiry: null },
@@ -68,7 +68,7 @@ const generateSeedData = () => {
     { name: 'File Folder',       cat: 'Stationery',      cp:   25, up:   50, expiry: null },
     { name: 'Tape Roll',         cat: 'Stationery',      cp:   15, up:   35, expiry: daysFromNow(55) },  // 🔵 Soon
 
-    // ── Hardware (10) — paint & adhesives have expiry ──────────────────────
+    // ── Hardware (10) ────────────────────────────────────────────────────────
     { name: 'Hammer',            cat: 'Hardware',        cp:  120, up:  250, expiry: null },
     { name: 'Screwdriver Set',   cat: 'Hardware',        cp:  200, up:  400, expiry: null },
     { name: 'Electric Drill',    cat: 'Hardware',        cp: 1500, up: 2800, expiry: null },
@@ -89,7 +89,7 @@ const generateSeedData = () => {
     let lastSaleAtMillis = now - (Math.random() * 10 * D);
 
     if (index < 15) {
-      // Dead stock items
+      // Dead stock items (first 15)
       lastSaleAtMillis = deadCutoff - (Math.random() * 20 * D);
       stock = Math.floor(Math.random() * 40) + 20;
     } else if (index >= 15 && index < 23) {

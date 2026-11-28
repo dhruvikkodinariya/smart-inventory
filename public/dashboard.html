@@ -95,7 +95,74 @@
                 <p class="page-subtitle" id="current-date"></p>
                 <script>document.getElementById('current-date').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'})</script>
             </div>
-            <button class="btn btn-outline" id="seed-btn" style="display: none;">Seed Demo Data</button>
+            <div style="display:flex;align-items:center;gap:0.75rem;">
+                <!-- 🔔 StockSense Notification Bell -->
+                <div style="position:relative;">
+                    <button id="notif-bell-btn" title="StockSense Alerts" style="
+                        position:relative;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);
+                        border-radius:10px;padding:0.55rem 0.7rem;cursor:pointer;color:var(--text-secondary);
+                        display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;font-weight:600;
+                        transition:all 0.2s;
+                    " onmouseenter="this.style.borderColor='rgba(99,102,241,0.5)';this.style.color='var(--primary)'"
+                       onmouseleave="this.style.borderColor='rgba(255,255,255,0.1)';this.style.color='var(--text-secondary)'">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                        </svg>
+                        Alerts
+                        <span id="notif-badge" style="
+                            display:none;position:absolute;top:-6px;right:-6px;
+                            background:#ef4444;color:white;font-size:0.65rem;font-weight:700;
+                            min-width:18px;height:18px;border-radius:99px;
+                            align-items:center;justify-content:center;padding:0 4px;
+                            border:2px solid #0a0e1a;
+                        ">0</span>
+                    </button>
+
+                    <!-- Notification Dropdown Panel -->
+                    <div id="notif-panel" style="
+                        display:none;position:absolute;top:calc(100% + 10px);right:0;
+                        width:min(400px, calc(100vw - 2rem));max-height:520px;
+                        background:#111827;border:1px solid rgba(99,102,241,0.25);
+                        border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,0.5);
+                        z-index:9999;overflow:hidden;
+                    ">
+                        <!-- Panel Header -->
+                        <div style="
+                            display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;
+                            padding:1rem 1.25rem;border-bottom:1px solid rgba(255,255,255,0.07);
+                            background:linear-gradient(135deg,rgba(99,102,241,0.1),rgba(139,92,246,0.05));
+                        ">
+                            <div style="display:flex;align-items:center;gap:0.5rem;">
+                                <span style="font-size:1rem;">🔔</span>
+                                <span style="font-weight:700;font-size:0.95rem;color:var(--text-primary);">StockSense Alerts</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:0.4rem;">
+                                <button id="send-email-alerts-btn" onclick="sendEmailAlerts(this)" title="Send alert summary to your email" style="
+                                    background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.35);
+                                    border-radius:6px;padding:0.3rem 0.65rem;cursor:pointer;
+                                    color:#34d399;font-size:0.72rem;font-weight:600;
+                                ">📧 Email</button>
+                                <button onclick="dismissAllNotifs()" style="
+                                    background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);
+                                    border-radius:6px;padding:0.3rem 0.7rem;cursor:pointer;
+                                    color:var(--primary);font-size:0.72rem;font-weight:600;
+                                ">Dismiss All</button>
+                            </div>
+                        </div>
+                        <!-- Panel Body (scrollable) -->
+                        <div id="notif-panel-body" style="
+                            padding:0.75rem;max-height:430px;overflow-y:auto;
+                        ">
+                            <div style="text-align:center;padding:2rem;color:var(--text-secondary);">
+                                <span style="font-size:1.5rem;">⏳</span>
+                                <p style="font-size:0.85rem;margin-top:0.5rem;">Loading alerts...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-outline" id="seed-btn" style="display: none;">Seed Demo Data</button>
+            </div>
         </header>
 
         <div class="stats-grid">

@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'default':          '📦'
     };
 
-    const categories = ['Electronics', 'Clothing', 'Food & Beverage', 'Stationery', 'Hardware', 'Furniture'];
+    const categories = ['Electronics', 'Clothing', 'Food & Beverage', 'Stationery', 'Hardware'];
 
     // Populate category dropdowns in modals
     document.querySelectorAll('.category-select').forEach(select => {

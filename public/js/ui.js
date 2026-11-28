@@ -175,14 +175,23 @@ function updateUserInfo() {
 
 function checkAuth() {
     const token = localStorage.getItem('stocksense_token');
-    const user = JSON.parse(localStorage.getItem('stocksense_user') || '{}');
     const isAuthPage = window.location.pathname.endsWith('index.html') || window.location.pathname === '/';
-    const isHomePage = window.location.pathname.endsWith('home.html');
 
     if (!token && !isAuthPage) {
-        window.location.href = 'index.html';
+        window.location.replace('index.html');
     } else if (token && isAuthPage) {
-        window.location.href = 'dashboard.html';
+        window.location.replace('dashboard.html');
+    } else if (!token && isAuthPage) {
+        // Block Chrome Back button from returning to protected pages after logout
+        history.pushState(null, '', window.location.href);
+        if (!window._ssPopstateBound) {
+            window._ssPopstateBound = true;
+            window.addEventListener('popstate', () => {
+                if (!localStorage.getItem('stocksense_token')) {
+                    history.pushState(null, '', window.location.href);
+                }
+            });
+        }
     }
 }
 
@@ -192,8 +201,18 @@ window.logout = function() {
     localStorage.removeItem('stocksense_businessId');
     localStorage.removeItem('stocksense_businessName');
     localStorage.removeItem('stocksense_joinCode');
-    window.location.href = 'index.html';
+    if (typeof firebase !== 'undefined' && firebase.auth) {
+        try { firebase.auth().signOut().catch(() => {}); } catch (_) {}
+    }
+    window.location.replace('index.html');
 };
+
+// Re-check auth on bfcache restore (e.g. Chrome Back/Forward button)
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted || !localStorage.getItem('stocksense_token')) {
+        checkAuth();
+    }
+});
 
 document.addEventListener('DOMContentLoaded', () => {
     checkAuth();

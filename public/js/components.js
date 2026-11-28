@@ -29,7 +29,39 @@ compStyles.innerHTML = `
 #site-header .header-left {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
+}
+
+#mobile-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.05);
+  color: #f1f5f9;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+  flex-shrink: 0;
+}
+#mobile-menu-btn:hover {
+  background: rgba(99,102,241,0.18);
+  border-color: rgba(99,102,241,0.4);
+}
+
+.sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  top: 56px;
+  background: rgba(5, 8, 18, 0.7);
+  backdrop-filter: blur(4px);
+  z-index: 95;
+}
+.sidebar-backdrop.open {
+  display: block;
 }
 
 #site-header .business-name-header {
@@ -355,6 +387,9 @@ compStyles.innerHTML = `
   #site-header {
     padding: 0 1rem 0 1rem;
   }
+  #mobile-menu-btn {
+    display: inline-flex;
+  }
   #site-footer {
     margin-left: 0;
     padding: 1rem;
@@ -362,6 +397,12 @@ compStyles.innerHTML = `
     align-items: flex-start;
   }
   #site-header .business-name-header { display: none; }
+  #site-header .header-user-badge > span:not(.header-role-badge) {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   #profile-dropdown { right: 0.75rem; width: calc(100vw - 1.5rem); }
 }
 
@@ -396,6 +437,13 @@ function renderHeader() {
 
   headerEl.innerHTML = `
     <div class="header-left">
+      <button id="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" title="Menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
       ${businessName ? `
         <div class="business-name-header">
           🏢 <span>${escHtml(businessName)}</span>
@@ -579,6 +627,34 @@ function renderHeader() {
   // Logout button inside dropdown
   document.getElementById('profile-logout-btn')?.addEventListener('click', () => {
     if (typeof logout === 'function') logout();
+  });
+
+  // ── Mobile Sidebar Toggle ───────────────────────────────────────────────
+  const sidebar = document.getElementById('sidebar') || document.querySelector('.sidebar');
+  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+  let backdrop = document.getElementById('sidebar-backdrop');
+  if (!backdrop && sidebar) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'sidebar-backdrop';
+    backdrop.className = 'sidebar-backdrop';
+    document.body.appendChild(backdrop);
+  }
+
+  function closeSidebar() {
+    sidebar?.classList.remove('open');
+    backdrop?.classList.remove('open');
+  }
+
+  mobileMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = !sidebar?.classList.contains('open');
+    sidebar?.classList.toggle('open', opening);
+    backdrop?.classList.toggle('open', opening);
+  });
+
+  backdrop?.addEventListener('click', closeSidebar);
+  sidebar?.querySelectorAll('.nav-item').forEach(link => {
+    link.addEventListener('click', closeSidebar);
   });
 }
 

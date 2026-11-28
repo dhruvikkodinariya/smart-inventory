@@ -96,5 +96,11 @@ const API = {
   reports: {
     sales: (params) => apiFetch('/api/reports/sales' + (params ? '?' + new URLSearchParams(params) : ''))
   },
-  seed: () => apiFetch('/api/seed', { method: 'POST' })
+  seed: () => apiFetch('/api/seed', { method: 'POST' }),
+  notifications: {
+    getAll:      ()        => apiFetch('/api/notifications'),
+    sendEmail:   ()        => apiFetch('/api/notifications/send-email',          { method: 'POST' }),
+    dismiss:     (alertId) => apiFetch(`/api/notifications/dismiss/${alertId}`, { method: 'POST' }),
+    dismissAll:  ()        => apiFetch('/api/notifications/dismiss-all',         { method: 'POST' })
+  }
 };

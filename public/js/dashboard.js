@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (user.role === 'Admin') {
             seedBtn.style.display = 'block';
             seedBtn.addEventListener('click', async () => {
-                const confirmed = await showConfirm('Seed 52 demo products into your business inventory?');
+                const confirmed = await showConfirm('Seed 52 demo products across all 5 categories into your business inventory?');
                 if (confirmed) {
                     try {
                         const originalText = seedBtn.textContent;
@@ -86,6 +86,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // ── Expiring Soon Widget ───────────────────────────────────────────────
     loadExpiringSoon();
+
+    // ── StockSense Notifications (Manager/Admin) ───────────────────────────
+    loadNotifications();
 });
 
 async function loadExpiringSoon() {
@@ -169,3 +172,141 @@ async function loadExpiringSoon() {
         if (body) body.innerHTML = `<p style="color:var(--text-secondary);font-size:0.85rem;padding:1rem;">Could not load expiry data.</p>`;
     }
 }
+
+// ── StockSense Notification Bell ───────────────────────────────────────────
+let _notifPanelOpen = false;
+
+async function loadNotifications() {
+    try {
+        const { alerts, counts } = await API.notifications.getAll();
+
+        // Update badge on bell
+        const badge = document.getElementById('notif-badge');
+        const bellBtn = document.getElementById('notif-bell-btn');
+        if (badge) {
+            const urgent = (counts.expired || 0) + (counts.critical || 0);
+            badge.textContent = counts.total || 0;
+            badge.style.display = counts.total > 0 ? 'flex' : 'none';
+            if (urgent > 0) badge.style.background = '#ef4444';
+            else if ((counts.warning || 0) > 0) badge.style.background = '#f59e0b';
+            else badge.style.background = '#6366f1';
+        }
+
+        // Render panel
+        const panel = document.getElementById('notif-panel');
+        const panelBody = document.getElementById('notif-panel-body');
+        if (!panelBody) return;
+
+        if (!alerts || alerts.length === 0) {
+            panelBody.innerHTML = `
+                <div style="text-align:center;padding:2rem;color:var(--text-secondary);">
+                    <span style="font-size:2.5rem;">✅</span>
+                    <p style="margin-top:0.75rem;font-size:0.88rem;">No active alerts. All good!</p>
+                </div>`;
+            return;
+        }
+
+        const severityColors = {
+            expired:  { border: 'rgba(239,68,68,0.4)',   bg: 'rgba(239,68,68,0.08)',   color: '#f87171' },
+            critical: { border: 'rgba(251,146,60,0.4)',  bg: 'rgba(251,146,60,0.08)',  color: '#fb923c' },
+            warning:  { border: 'rgba(251,191,36,0.4)',  bg: 'rgba(251,191,36,0.06)',  color: '#fbbf24' },
+            info:     { border: 'rgba(96,165,250,0.3)',  bg: 'rgba(96,165,250,0.06)',  color: '#60a5fa' },
+        };
+
+        panelBody.innerHTML = alerts.map(a => {
+            const sc = severityColors[a.severity] || severityColors.info;
+            return `
+            <div class="notif-item" data-id="${a.id}" style="
+                display:flex;align-items:flex-start;gap:0.75rem;padding:0.8rem 1rem;
+                border-radius:10px;margin-bottom:0.5rem;border:1px solid ${sc.border};
+                background:${sc.bg};position:relative;
+            ">
+                <span style="font-size:1.3rem;flex-shrink:0;margin-top:0.1rem;">${a.icon}</span>
+                <div style="flex:1;min-width:0;">
+                    <div style="font-weight:700;font-size:0.85rem;color:var(--text-primary);">${a.title}</div>
+                    <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:0.2rem;line-height:1.4;">${a.message}</div>
+                    <div style="font-size:0.7rem;color:${sc.color};margin-top:0.3rem;font-weight:600;">${a.category} · Stock: ${a.stock ?? '—'}</div>
+                </div>
+                <button onclick="dismissNotif('${a.id}', this)" title="Dismiss" style="
+                    background:none;border:none;cursor:pointer;color:var(--text-secondary);
+                    font-size:1rem;padding:0.1rem 0.3rem;border-radius:4px;flex-shrink:0;
+                    transition:color 0.2s;
+                " onmouseenter="this.style.color='#f87171'" onmouseleave="this.style.color='var(--text-secondary)'">✕</button>
+            </div>`;
+        }).join('');
+    } catch (err) {
+        const panelBody = document.getElementById('notif-panel-body');
+        if (panelBody) panelBody.innerHTML = `<p style="color:var(--text-secondary);font-size:0.85rem;padding:1rem;">Could not load notifications.</p>`;
+    }
+}
+
+window.dismissNotif = async (alertId, btn) => {
+    try {
+        btn.disabled = true;
+        await API.notifications.dismiss(alertId);
+        const item = btn.closest('.notif-item');
+        if (item) { item.style.opacity = '0'; item.style.transition = 'opacity 0.3s'; setTimeout(() => item.remove(), 300); }
+        await loadNotifications(); // refresh badge count
+    } catch (err) {
+        showToast('Could not dismiss notification', 'error');
+    }
+};
+
+window.dismissAllNotifs = async () => {
+    try {
+        await API.notifications.dismissAll();
+        showToast('All notifications dismissed until tomorrow 👍');
+        await loadNotifications();
+        const panel = document.getElementById('notif-panel');
+        if (panel) panel.style.display = 'none';
+        _notifPanelOpen = false;
+    } catch (err) {
+        showToast('Could not dismiss all', 'error');
+    }
+};
+
+window.sendEmailAlerts = async (btn) => {
+    const origText = btn ? btn.textContent : '📧 Email';
+    try {
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Sending...';
+        }
+        const res = await API.notifications.sendEmail();
+        if (!res.sent) {
+            showToast(res.message || 'No active inventory alerts to email.', 'info');
+        } else if (res.previewUrl) {
+            showToast(`📧 Test alert email sent! <a href="${res.previewUrl}" target="_blank" style="color:#a78bfa;text-decoration:underline;">Preview Email</a>`, 'success');
+        } else {
+            showToast(`📧 Alert email sent to ${res.to}!`, 'success');
+        }
+    } catch (err) {
+        showToast(err.message || 'Failed to send alert email', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    }
+};
+
+// Toggle notification panel
+document.addEventListener('DOMContentLoaded', () => {
+    const bellBtn  = document.getElementById('notif-bell-btn');
+    const panel    = document.getElementById('notif-panel');
+    if (!bellBtn || !panel) return;
+
+    bellBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        _notifPanelOpen = !_notifPanelOpen;
+        panel.style.display = _notifPanelOpen ? 'block' : 'none';
+        if (_notifPanelOpen) loadNotifications();
+    });
+
+    document.addEventListener('click', (e) => {
+        if (_notifPanelOpen && !panel.contains(e.target) && e.target !== bellBtn) {
+            panel.style.display = 'none';
+            _notifPanelOpen = false;
+        }
+    });
+});
