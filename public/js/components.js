@@ -56,9 +56,10 @@ compStyles.innerHTML = `
   position: fixed;
   inset: 0;
   top: 56px;
-  background: rgba(5, 8, 18, 0.7);
+  background: rgba(5, 8, 18, 0.75);
   backdrop-filter: blur(4px);
-  z-index: 95;
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 140;
 }
 .sidebar-backdrop.open {
   display: block;
@@ -76,7 +77,7 @@ compStyles.innerHTML = `
   align-items: center;
   gap: 0.4rem;
   animation: fadeIn 0.4s ease;
-  max-width: 220px;
+  max-width: clamp(110px, 20vw, 220px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -383,19 +384,26 @@ compStyles.innerHTML = `
 /* Auth page: no header/footer adjustments needed */
 .auth-layout ~ #site-footer { display: none; }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   #site-header {
-    padding: 0 1rem 0 1rem;
+    padding: 0 1rem;
   }
   #mobile-menu-btn {
     display: inline-flex;
   }
   #site-footer {
     margin-left: 0;
-    padding: 1rem;
+    padding: 1.25rem 1rem;
     flex-direction: column;
     align-items: flex-start;
   }
+  .main-content {
+    padding: 1.25rem !important;
+    padding-top: calc(56px + 1.25rem) !important;
+  }
+}
+
+@media (max-width: 768px) {
   #site-header .business-name-header { display: none; }
   #site-header .header-user-badge > span:not(.header-role-badge) {
     max-width: 110px;
@@ -403,7 +411,39 @@ compStyles.innerHTML = `
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  #profile-dropdown { right: 0.75rem; width: calc(100vw - 1.5rem); }
+  #profile-dropdown {
+    right: 0.75rem;
+    left: 0.75rem;
+    width: auto;
+    max-width: none;
+  }
+  .main-content {
+    padding: 1rem !important;
+    padding-top: calc(56px + 1rem) !important;
+  }
+}
+
+@media (max-width: 480px) {
+  #site-header {
+    padding: 0 0.75rem;
+  }
+  #site-header .header-user-badge > span:not(.header-role-badge) {
+    max-width: 75px;
+    font-size: 0.78rem;
+  }
+  #site-header .header-role-badge {
+    font-size: 0.65rem;
+    padding: 0.15rem 0.45rem;
+  }
+  #profile-dropdown {
+    left: 0.5rem;
+    right: 0.5rem;
+    width: auto;
+  }
+  .main-content {
+    padding: 0.75rem !important;
+    padding-top: calc(56px + 0.85rem) !important;
+  }
 }
 
 @keyframes fadeIn {

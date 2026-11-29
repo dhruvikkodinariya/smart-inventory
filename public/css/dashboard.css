@@ -1,6 +1,6 @@
 .charts-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.5rem;
     margin-bottom: 1.5rem;
 }
@@ -11,6 +11,8 @@
 
 .chart-card {
     min-height: 350px;
+    min-width: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
 }
@@ -63,6 +65,46 @@
 @media (max-width: 1024px) {
     .charts-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .chart-card {
+        min-height: 280px;
+    }
+    .chart-title {
+        font-size: 0.95rem;
+    }
+    /* StockSense Alerts Panel on mobile: center and fix */
+    #notif-panel {
+        position: fixed !important;
+        top: 62px !important;
+        left: 0.75rem !important;
+        right: 0.75rem !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: calc(100vh - 80px) !important;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8) !important;
+    }
+    #expiry-badge-counts {
+        flex-wrap: wrap;
+        gap: 0.35rem !important;
+    }
+    #expiry-badge-counts .badge {
+        font-size: 0.68rem;
+        padding: 0.2rem 0.5rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .chart-card {
+        min-height: 250px;
+    }
+    .dashboard-banner {
+        padding: 1rem;
+        flex-direction: column;
+        gap: 0.75rem;
+        align-items: flex-start;
     }
 }
 

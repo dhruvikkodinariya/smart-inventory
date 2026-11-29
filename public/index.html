@@ -69,11 +69,76 @@
         }
         .divider { height: 1px; background: var(--card-border); margin: 1.25rem 0; }
         @media (max-width: 768px) {
-            .auth-layout { flex-direction: column; height: auto; min-height: 100vh; }
-            .auth-hero { flex: auto; padding: 2rem; min-height: 24vh; }
-            .auth-form-container { flex: auto; padding: 1.25rem; }
-            .hero-title { font-size: 2rem; }
-            .hero-features { display: none; }
+            .auth-layout {
+                flex-direction: column;
+                height: auto;
+                min-height: 100vh;
+                width: 100%;
+                overflow-x: hidden;
+            }
+            .auth-hero {
+                flex: none;
+                padding: 1.75rem 1.25rem 1rem 1.25rem;
+                min-height: auto;
+                align-items: center;
+                text-align: center;
+            }
+            .hero-logo {
+                margin-bottom: 0.6rem;
+                justify-content: center;
+            }
+            .hero-title {
+                font-size: 1.6rem;
+                margin-bottom: 0.35rem;
+                line-height: 1.2;
+            }
+            .hero-subtitle {
+                font-size: 0.85rem;
+                margin-bottom: 0.5rem;
+                max-width: 100%;
+                line-height: 1.4;
+            }
+            .hero-features {
+                display: none;
+            }
+            .auth-form-container {
+                flex: 1;
+                padding: 0.75rem 1rem 2rem 1rem;
+                align-items: flex-start;
+            }
+            .auth-card {
+                padding: 1.25rem;
+                max-width: 100%;
+            }
+            .auth-card-title {
+                font-size: 1.3rem;
+            }
+            .auth-card-sub {
+                margin-bottom: 1rem;
+                font-size: 0.8rem;
+            }
+            .auth-tabs {
+                margin-bottom: 1.25rem;
+            }
+            .auth-tab {
+                padding: 0.75rem 0.5rem;
+                font-size: 0.9rem;
+            }
+        }
+        @media (max-width: 480px) {
+            .auth-hero {
+                padding: 1.25rem 1rem 0.75rem 1rem;
+            }
+            .hero-title {
+                font-size: 1.4rem;
+            }
+            .auth-card {
+                padding: 1rem;
+            }
+            .send-otp-btn {
+                padding: 0.5rem 0.75rem;
+                font-size: 0.75rem;
+            }
         }
     </style>
 </head>
@@ -204,7 +269,7 @@
                         <div id="admin-fields" style="display:none;">
                             <div class="form-group">
                                 <label class="form-label">🏢 Business Name</label>
-                                <input type="text" class="form-control" id="reg-business-name" placeholder="e.g. Dhruvik Electronics">
+                                <input type="text" class="form-control" id="reg-business-name" placeholder="e.g. FreshMart Foods">
                             </div>
                             <div class="form-group">
                                 <label class="form-label" style="color:var(--warning);">🔐 Admin Secret Code</label>

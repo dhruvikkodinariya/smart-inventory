@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ── Populate category dropdown ─────────────────────────────────────────
-    const categories = ['Electronics', 'Clothing', 'Food & Beverage', 'Stationery', 'Hardware', 'Furniture'];
+    const categories = ['Food & Beverage'];
     categories.forEach(c => {
         const opt = document.createElement('option');
         opt.value = c; opt.textContent = c;

@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (user.role === 'Admin') {
             seedBtn.style.display = 'block';
             seedBtn.addEventListener('click', async () => {
-                const confirmed = await showConfirm('Seed 52 demo products across all 5 categories into your business inventory?');
+                const confirmed = await showConfirm('Seed 30 demo Food & Beverage products into your business inventory?');
                 if (confirmed) {
                     try {
                         const originalText = seedBtn.textContent;
@@ -262,31 +262,6 @@ window.dismissAllNotifs = async () => {
         _notifPanelOpen = false;
     } catch (err) {
         showToast('Could not dismiss all', 'error');
-    }
-};
-
-window.sendEmailAlerts = async (btn) => {
-    const origText = btn ? btn.textContent : '📧 Email';
-    try {
-        if (btn) {
-            btn.disabled = true;
-            btn.textContent = 'Sending...';
-        }
-        const res = await API.notifications.sendEmail();
-        if (!res.sent) {
-            showToast(res.message || 'No active inventory alerts to email.', 'info');
-        } else if (res.previewUrl) {
-            showToast(`📧 Test alert email sent! <a href="${res.previewUrl}" target="_blank" style="color:#a78bfa;text-decoration:underline;">Preview Email</a>`, 'success');
-        } else {
-            showToast(`📧 Alert email sent to ${res.to}!`, 'success');
-        }
-    } catch (err) {
-        showToast(err.message || 'Failed to send alert email', 'error');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = origText;
-        }
     }
 };
 

@@ -4,8 +4,8 @@ const nodemailer = require('nodemailer');
  * Checks if real SMTP credentials are configured in .env
  */
 function isSmtpConfigured() {
-  const email = process.env.SMTP_EMAIL || '';
-  const pass  = process.env.SMTP_PASSWORD || '';
+  const email = (process.env.SMTP_EMAIL || '').trim();
+  const pass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
   return (
     email.length > 0 &&
     email !== 'your_gmail@gmail.com' &&
@@ -21,8 +21,8 @@ function createGmailTransporter() {
   return nodemailer.createTransport({
     service: 'gmail',
     auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD, // Gmail App Password (not your normal Gmail password)
+      user: (process.env.SMTP_EMAIL || '').trim(),
+      pass: (process.env.SMTP_PASSWORD || '').replace(/\s+/g, ''), // Gmail App Password (spaces stripped)
     },
   });
 }
@@ -40,8 +40,8 @@ async function createEtherealTransporter() {
   console.log('└─────────────────────────────────────────────────────┘\n');
 
   return nodemailer.createTransport({
-    host:   'smtp.ethereal.email',
-    port:   587,
+    host: 'smtp.ethereal.email',
+    port: 587,
     secure: false,
     auth: {
       user: testAccount.user,
@@ -51,18 +51,38 @@ async function createEtherealTransporter() {
 }
 
 /**
+ * Sends mail using Gmail SMTP if configured, with automatic Ethereal fallback
+ * if Gmail credentials are missing or rejected (e.g., 535 BadCredentials).
+ */
+async function sendMailWithFallback(buildMailOptions) {
+  let usingReal = isSmtpConfigured();
+
+  if (usingReal) {
+    try {
+      const transporter = createGmailTransporter();
+      const mailOptions = buildMailOptions(true);
+      const info = await transporter.sendMail(mailOptions);
+      return { info, previewUrl: null, usingReal: true };
+    } catch (err) {
+      const isAuthError = err.code === 'EAUTH' || /535|Invalid login|BadCredentials/i.test(err.message || '');
+      if (!isAuthError) throw err;
+      console.warn('[Email] ⚠️ Gmail SMTP login failed (check App Password in .env). Falling back to Ethereal test mode...');
+      usingReal = false;
+    }
+  }
+
+  const transporter = await createEtherealTransporter();
+  const mailOptions = buildMailOptions(false);
+  const info = await transporter.sendMail(mailOptions);
+  const previewUrl = nodemailer.getTestMessageUrl(info);
+  return { info, previewUrl, usingReal: false };
+}
+
+/**
  * Sends a branded OTP verification email to the specified address.
  */
 async function sendOtpEmail(toEmail, otp, userName = 'User') {
-  const usingReal = isSmtpConfigured();
-  const transporter = usingReal
-    ? createGmailTransporter()
-    : await createEtherealTransporter();
-
-  const fromName  = process.env.SMTP_FROM_NAME || 'StockSense';
-  const fromEmail = usingReal
-    ? process.env.SMTP_EMAIL
-    : 'stocksense@ethereal.example';
+  const fromName = process.env.SMTP_FROM_NAME || 'StockSense';
 
   const html = `
     <!DOCTYPE html>
@@ -119,18 +139,15 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
     </html>
   `;
 
-  const mailOptions = {
-    from:    `"${fromName}" <${fromEmail}>`,
-    to:      toEmail,
+  const { info, previewUrl, usingReal } = await sendMailWithFallback((real) => ({
+    from: `"${fromName}" <${real ? (process.env.SMTP_EMAIL || '').trim() : 'stocksense@ethereal.example'}>`,
+    to: toEmail,
     subject: `${otp} — Your StockSense Verification Code`,
     html,
     text: `Your StockSense OTP is: ${otp}\nThis code expires in 10 minutes. Do not share it with anyone.`,
-  };
-
-  const info = await transporter.sendMail(mailOptions);
+  }));
 
   if (!usingReal) {
-    const previewUrl = nodemailer.getTestMessageUrl(info);
     console.log('\n╔═══════════════════════════════════════════════════════╗');
     console.log('║  🧪  TEST OTP EMAIL SENT (Ethereal - not real)        ║');
     console.log('║                                                       ║');
@@ -144,7 +161,7 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
     console.log(`[Email] OTP sent to ${toEmail} — Message ID: ${info.messageId}`);
   }
 
-  return { info, previewUrl: !usingReal ? nodemailer.getTestMessageUrl(info) : null };
+  return { info, previewUrl };
 }
 
 /**
@@ -160,10 +177,7 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
  * ─────────────────────────────────────────────────────────────────────────────
  */
 async function sendStockAlertEmail(toEmail, managerName, alertSummary, businessName = 'Your Store') {
-  const usingReal   = isSmtpConfigured();
-  const transporter = usingReal ? createGmailTransporter() : await createEtherealTransporter();
-  const fromName    = process.env.SMTP_FROM_NAME || 'StockSense';
-  const fromEmail   = usingReal ? process.env.SMTP_EMAIL : 'stocksense@ethereal.example';
+  const fromName = process.env.SMTP_FROM_NAME || 'StockSense';
 
   const { expired = [], critical = [], lowStock = [], deadStock = [] } = alertSummary;
   const totalAlerts = expired.length + critical.length + lowStock.length + deadStock.length;
@@ -324,18 +338,15 @@ async function sendStockAlertEmail(toEmail, managerName, alertSummary, businessN
     ? `🚨 [${businessName}] ${urgentCount} Urgent Inventory Alert(s) — StockSense`
     : `📦 [${businessName}] Inventory Update — ${totalAlerts} Item(s) Need Attention`;
 
-  const mailOptions = {
-    from:    `"${fromName} Alerts" <${fromEmail}>`,
-    to:      toEmail,
+  const { info, previewUrl, usingReal } = await sendMailWithFallback((real) => ({
+    from: `"${fromName} Alerts" <${real ? (process.env.SMTP_EMAIL || '').trim() : 'stocksense@ethereal.example'}>`,
+    to: toEmail,
     subject,
     html,
     text: `StockSense Inventory Alert for ${businessName}\n\nExpired: ${expired.length}\nExpiring Critical: ${critical.length}\nLow Stock: ${lowStock.length}\nDead Stock: ${deadStock.length}\n\nTotal: ${totalAlerts} items need attention.\nOpen dashboard: ${process.env.APP_URL || 'http://localhost:5000'}/dashboard.html`,
-  };
-
-  const info = await transporter.sendMail(mailOptions);
+  }));
 
   if (!usingReal) {
-    const previewUrl = nodemailer.getTestMessageUrl(info);
     console.log('\n╔═══════════════════════════════════════════════════════════╗');
     console.log('║  📊  STOCK ALERT EMAIL SENT (Ethereal — test mode)        ║');
     console.log(`║  To      : ${toEmail.substring(0, 46).padEnd(46)} ║`);

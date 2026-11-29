@@ -10,7 +10,8 @@ window.initDeadStockChart = function(data) {
             type: 'bar',
             height: 300,
             background: 'transparent',
-            toolbar: { show: false }
+            toolbar: { show: false },
+            redrawOnParentResize: true
         },
         theme: { mode: 'dark' },
         plotOptions: {
@@ -45,7 +46,16 @@ window.initDeadStockChart = function(data) {
         tooltip: {
             theme: 'dark',
             y: { formatter: function (val) { return '₹' + val.toLocaleString('en-IN') } }
-        }
+        },
+        responsive: [{
+            breakpoint: 600,
+            options: {
+                chart: { height: 260 },
+                dataLabels: { style: { fontSize: '10px' } },
+                xaxis: { labels: { style: { fontSize: '10px' } } },
+                yaxis: { labels: { style: { fontSize: '10px' }, maxWidth: 90 } }
+            }
+        }]
     };
     new ApexCharts(document.querySelector("#dead-stock-chart"), options).render();
 }
@@ -62,7 +72,8 @@ window.initSalesTrendChart = function(data) {
             type: 'area',
             height: 350,
             background: 'transparent',
-            toolbar: { show: false }
+            toolbar: { show: false },
+            redrawOnParentResize: true
         },
         theme: { mode: 'dark' },
         colors: ['#6366f1'],
@@ -93,7 +104,20 @@ window.initSalesTrendChart = function(data) {
         tooltip: {
             theme: 'dark',
             y: { formatter: (value) => '₹' + value.toLocaleString('en-IN') }
-        }
+        },
+        responsive: [{
+            breakpoint: 600,
+            options: {
+                chart: { height: 260 },
+                xaxis: { labels: { rotate: -45, style: { fontSize: '10px' } } },
+                yaxis: {
+                    labels: {
+                        formatter: (val) => '₹' + (val >= 1000 ? (val/1000).toFixed(0) + 'k' : val),
+                        style: { fontSize: '10px' }
+                    }
+                }
+            }
+        }]
     };
     new ApexCharts(document.querySelector("#sales-trend-chart"), options).render();
 }
@@ -101,26 +125,36 @@ window.initSalesTrendChart = function(data) {
 window.initCategoryChart = function(data) {
     if(!document.getElementById('category-chart') || !data || !data.categories) return;
 
+    const isMobile = window.innerWidth < 640;
+
     const options = {
         series: data.values,
         labels: data.categories,
         chart: {
             type: 'donut',
-            height: 300,
-            background: 'transparent'
+            height: isMobile ? 320 : 300,
+            background: 'transparent',
+            redrawOnParentResize: true
         },
         theme: { mode: 'dark' },
         colors: ['#6366f1','#10b981','#f59e0b','#ef4444','#3b82f6','#8b5cf6'],
         stroke: { show: true, colors: ['#0a0e1a'], width: 2 },
         dataLabels: { enabled: false },
         legend: {
-            position: 'right',
+            position: isMobile ? 'bottom' : 'right',
             labels: { colors: '#f1f5f9' }
         },
         tooltip: {
             theme: 'dark',
             y: { formatter: (val) => val + ' items' }
-        }
+        },
+        responsive: [{
+            breakpoint: 640,
+            options: {
+                chart: { height: 310 },
+                legend: { position: 'bottom' }
+            }
+        }]
     };
     new ApexCharts(document.querySelector("#category-chart"), options).render();
 }

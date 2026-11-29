@@ -99,7 +99,6 @@ const API = {
   seed: () => apiFetch('/api/seed', { method: 'POST' }),
   notifications: {
     getAll:      ()        => apiFetch('/api/notifications'),
-    sendEmail:   ()        => apiFetch('/api/notifications/send-email',          { method: 'POST' }),
     dismiss:     (alertId) => apiFetch(`/api/notifications/dismiss/${alertId}`, { method: 'POST' }),
     dismissAll:  ()        => apiFetch('/api/notifications/dismiss-all',         { method: 'POST' })
   }

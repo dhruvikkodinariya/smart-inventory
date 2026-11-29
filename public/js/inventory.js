@@ -13,18 +13,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const addBtn       = document.getElementById('btn-add-product');
     const catTabsEl    = document.getElementById('category-tabs');
 
-    // Category emoji map
+    // Category emoji map (Food & Beverage only)
     const catEmoji = {
-        'Electronics':      '💻',
-        'Clothing':         '👕',
         'Food & Beverage':  '🍎',
-        'Stationery':       '✏️',
-        'Hardware':         '🔧',
-        'Furniture':        '🛋️',
         'default':          '📦'
     };
 
-    const categories = ['Electronics', 'Clothing', 'Food & Beverage', 'Stationery', 'Hardware'];
+    const categories = ['Food & Beverage'];
 
     // Populate category dropdowns in modals
     document.querySelectorAll('.category-select').forEach(select => {

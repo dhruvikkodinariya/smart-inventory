@@ -9,9 +9,10 @@ const inventoryRoutes = require('./routes/inventory');
 const salesRoutes = require('./routes/sales');
 const analyticsRoutes = require('./routes/analytics');
 const seedRoutes = require('./routes/seed');
-const noticesRoutes  = require('./routes/notices');
-const reportsRoutes  = require('./routes/reports');
+const noticesRoutes = require('./routes/notices');
+const reportsRoutes = require('./routes/reports');
 const notificationsRoutes = require('./routes/notifications');
+const { startAlertScheduler } = require('./scheduler');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -45,6 +46,11 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message || 'Internal Server Error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server started. Listening on http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server started. Listening on http://localhost:${PORT}`); 3333
+    startAlertScheduler();
+  });
+}
+
+module.exports = app;
