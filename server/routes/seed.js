@@ -5,7 +5,11 @@ const verifyToken = require('../middleware/verifyToken');
 const checkRole   = require('../middleware/checkRole');
 const { sendAlertsForBusiness } = require('../scheduler');
 
-const categoriesList = ['Food & Beverage'];
+const categoriesList = [
+  'Food & Beverage',
+  'Pharmaceuticals & Healthcare',
+  'Personal Care & Cosmetics'
+];
 
 const bizCol = (businessId, col) =>
   db.collection('businesses').doc(businessId).collection(col);
@@ -19,51 +23,61 @@ const generateSeedData = () => {
   const daysAgo      = (n) => new Date(now - n * D);
 
   const products = [
-    // ── Food & Beverage (30 items with realistic expiry dates) ───────────────
-    { name: 'Basmati Rice 5kg',        cat: 'Food & Beverage', cp:  400, up:  550, expiry: daysAgo(3)       }, // ⛔ Expired 3 days ago
-    { name: 'Tea 500g',                cat: 'Food & Beverage', cp:  200, up:  260, expiry: daysAgo(8)       }, // ⛔ Expired 8 days ago
-    { name: 'Greek Yogurt 400g',       cat: 'Food & Beverage', cp:   90, up:  130, expiry: daysAgo(1)       }, // ⛔ Expired yesterday
-    { name: 'Wheat Flour 10kg',        cat: 'Food & Beverage', cp:  350, up:  420, expiry: daysFromNow(4)   }, // 🔴 Critical (≤7d)
-    { name: 'Biscuits (Pack)',         cat: 'Food & Beverage', cp:   40, up:   60, expiry: daysFromNow(6)   }, // 🔴 Critical (≤7d)
-    { name: 'Fresh Milk 1L',           cat: 'Food & Beverage', cp:   48, up:   65, expiry: daysFromNow(2)   }, // 🔴 Critical (≤7d)
-    { name: 'Paneer 200g',             cat: 'Food & Beverage', cp:   75, up:  105, expiry: daysFromNow(5)   }, // 🔴 Critical (≤7d)
-    { name: 'Refined Oil 5L',          cat: 'Food & Beverage', cp:  600, up:  750, expiry: daysFromNow(18)  }, // 🟡 Warning (≤30d)
-    { name: 'Toor Dal 2kg',            cat: 'Food & Beverage', cp:  220, up:  280, expiry: daysFromNow(25)  }, // 🟡 Warning (≤30d)
-    { name: 'Coffee 200g',             cat: 'Food & Beverage', cp:  250, up:  350, expiry: daysFromNow(12)  }, // 🟡 Warning (≤30d)
-    { name: 'Instant Noodles (Pack)',  cat: 'Food & Beverage', cp:   45, up:   60, expiry: daysFromNow(28)  }, // 🟡 Warning (≤30d)
-    { name: 'Mango Juice 1L',          cat: 'Food & Beverage', cp:   85, up:  120, expiry: daysFromNow(21)  }, // 🟡 Warning (≤30d)
-    { name: 'Sugar 5kg',               cat: 'Food & Beverage', cp:  180, up:  220, expiry: daysFromNow(60)  }, // 🔵 Soon (≤90d)
-    { name: 'Salt 1kg',                cat: 'Food & Beverage', cp:   15, up:   25, expiry: daysFromNow(80)  }, // 🔵 Soon (≤90d)
-    { name: 'Butter 500g',             cat: 'Food & Beverage', cp:  220, up:  275, expiry: daysFromNow(45)  }, // 🔵 Soon (≤90d)
-    { name: 'Tomato Ketchup 500g',     cat: 'Food & Beverage', cp:   80, up:  120, expiry: daysFromNow(70)  }, // 🔵 Soon (≤90d)
-    { name: 'Oats 1kg',                cat: 'Food & Beverage', cp:  140, up:  195, expiry: daysFromNow(55)  }, // 🔵 Soon (≤90d)
-    { name: 'Honey 500g',              cat: 'Food & Beverage', cp:  190, up:  260, expiry: daysFromNow(180) }, // ✅ Fresh
-    { name: 'Olive Oil 1L',            cat: 'Food & Beverage', cp:  550, up:  750, expiry: daysFromNow(210) }, // ✅ Fresh
-    { name: 'Almonds 500g',            cat: 'Food & Beverage', cp:  360, up:  480, expiry: daysFromNow(150) }, // ✅ Fresh
-    { name: 'Cashews 500g',            cat: 'Food & Beverage', cp:  420, up:  560, expiry: daysFromNow(160) }, // ✅ Fresh
-    { name: 'Green Tea (25 Bags)',     cat: 'Food & Beverage', cp:  110, up:  165, expiry: daysFromNow(240) }, // ✅ Fresh
-    { name: 'Peanut Butter 500g',      cat: 'Food & Beverage', cp:  160, up:  230, expiry: daysFromNow(190) }, // ✅ Fresh
-    { name: 'Cornflakes 500g',         cat: 'Food & Beverage', cp:  130, up:  185, expiry: daysFromNow(140) }, // ✅ Fresh
-    { name: 'Pasta 500g',              cat: 'Food & Beverage', cp:   70, up:  110, expiry: daysFromNow(270) }, // ✅ Fresh
-    { name: 'Apple Cider Vinegar',     cat: 'Food & Beverage', cp:  210, up:  310, expiry: daysFromNow(300) }, // ✅ Fresh
-    { name: 'Dark Chocolate Bar',      cat: 'Food & Beverage', cp:   95, up:  145, expiry: daysFromNow(120) }, // ✅ Fresh
-    { name: 'Sparkling Water (6-Pack)',cat: 'Food & Beverage', cp:  150, up:  220, expiry: daysFromNow(200) }, // ✅ Fresh
-    { name: 'Soy Sauce 250ml',         cat: 'Food & Beverage', cp:   65, up:  105, expiry: daysFromNow(260) }, // ✅ Fresh
-    { name: 'Mixed Fruit Jam 500g',    cat: 'Food & Beverage', cp:  115, up:  165, expiry: daysFromNow(175) }, // ✅ Fresh
+    // ── 1. Food & Beverage (12 items with realistic expiry dates) ────────────
+    { name: 'Basmati Rice 5kg',            cat: 'Food & Beverage', cp:  400, up:  550, expiry: daysAgo(3)       }, // ⛔ Expired
+    { name: 'Greek Yogurt 400g',           cat: 'Food & Beverage', cp:   90, up:  130, expiry: daysAgo(1)       }, // ⛔ Expired
+    { name: 'Fresh Milk 1L',               cat: 'Food & Beverage', cp:   48, up:   65, expiry: daysFromNow(2)   }, // 🔴 Critical (≤7d)
+    { name: 'Paneer 200g',                 cat: 'Food & Beverage', cp:   75, up:  105, expiry: daysFromNow(5)   }, // 🔴 Critical (≤7d)
+    { name: 'Tea Leaves 500g',             cat: 'Food & Beverage', cp:  200, up:  260, expiry: daysFromNow(6)   }, // 🔴 Critical (≤7d)
+    { name: 'Refined Oil 5L',              cat: 'Food & Beverage', cp:  600, up:  750, expiry: daysFromNow(18)  }, // 🟡 Warning (≤30d)
+    { name: 'Toor Dal 2kg',                cat: 'Food & Beverage', cp:  220, up:  280, expiry: daysFromNow(25)  }, // 🟡 Warning (≤30d)
+    { name: 'Coffee Powder 200g',          cat: 'Food & Beverage', cp:  250, up:  350, expiry: daysFromNow(12)  }, // 🟡 Warning (≤30d)
+    { name: 'Butter 500g',                 cat: 'Food & Beverage', cp:  220, up:  275, expiry: daysFromNow(45)  }, // 🔵 Soon (≤90d)
+    { name: 'Tomato Ketchup 500g',         cat: 'Food & Beverage', cp:   80, up:  120, expiry: daysFromNow(70)  }, // 🔵 Soon (≤90d)
+    { name: 'Honey 500g',                  cat: 'Food & Beverage', cp:  190, up:  260, expiry: daysFromNow(180), isDead: true }, // ✅ Fresh, Dead stock
+    { name: 'Olive Oil 1L',                cat: 'Food & Beverage', cp:  550, up:  750, expiry: daysFromNow(210), isLow: true  }, // ✅ Fresh, Low stock
+
+    // ── 2. Pharmaceuticals & Healthcare (12 items with realistic expiry dates) ───
+    { name: 'Paracetamol 650mg (15 Tabs)', cat: 'Pharmaceuticals & Healthcare', cp:  30,  up:   45, expiry: daysAgo(5)       }, // ⛔ Expired
+    { name: 'Cough Relief Syrup 100ml',    cat: 'Pharmaceuticals & Healthcare', cp:  85,  up:  125, expiry: daysFromNow(3)   }, // 🔴 Critical (≤7d)
+    { name: 'Vitamin C & Zinc Chewables',  cat: 'Pharmaceuticals & Healthcare', cp:  120, up:  175, expiry: daysFromNow(6)   }, // 🔴 Critical (≤7d)
+    { name: 'Antiseptic Liquid 250ml',     cat: 'Pharmaceuticals & Healthcare', cp:  95,  up:  140, expiry: daysFromNow(15)  }, // 🟡 Warning (≤30d)
+    { name: 'Pain Relief Gel 30g',         cat: 'Pharmaceuticals & Healthcare', cp:  110, up:  160, expiry: daysFromNow(22)  }, // 🟡 Warning (≤30d)
+    { name: 'Lubricant Eyedrops 10ml',     cat: 'Pharmaceuticals & Healthcare', cp:  135, up:  195, expiry: daysFromNow(10)  }, // 🟡 Warning (≤30d)
+    { name: 'Calcium + D3 Tablets (30s)',  cat: 'Pharmaceuticals & Healthcare', cp:  160, up:  230, expiry: daysFromNow(50)  }, // 🔵 Soon (≤90d)
+    { name: 'Digestive Enzyme Syrup 200ml',cat: 'Pharmaceuticals & Healthcare', cp:  105, up:  155, expiry: daysFromNow(75)  }, // 🔵 Soon (≤90d)
+    { name: 'Multivitamin Softgels (60s)', cat: 'Pharmaceuticals & Healthcare', cp:  280, up:  390, expiry: daysFromNow(160) }, // ✅ Fresh
+    { name: 'Hand Sanitizer 500ml',        cat: 'Pharmaceuticals & Healthcare', cp:  140, up:  210, expiry: daysFromNow(190), isDead: true }, // ✅ Fresh, Dead stock
+    { name: 'Antacid Gel 170ml',           cat: 'Pharmaceuticals & Healthcare', cp:   70, up:  110, expiry: daysFromNow(220) }, // ✅ Fresh
+    { name: 'Glucose Energy Drink 500g',   cat: 'Pharmaceuticals & Healthcare', cp:   90, up:  135, expiry: daysFromNow(240), isLow: true  }, // ✅ Fresh, Low stock
+
+    // ── 3. Personal Care & Cosmetics (12 items with realistic expiry dates) ──────
+    { name: 'Aloe Vera Soothing Gel 200g', cat: 'Personal Care & Cosmetics', cp:  110, up:  165, expiry: daysAgo(2)       }, // ⛔ Expired
+    { name: 'Sunscreen Lotion SPF 50 100ml',cat: 'Personal Care & Cosmetics', cp: 290, up:  420, expiry: daysFromNow(4)   }, // 🔴 Critical (≤7d)
+    { name: 'Vitamin E Face Cream 100g',   cat: 'Personal Care & Cosmetics', cp:  180, up:  260, expiry: daysFromNow(7)   }, // 🔴 Critical (≤7d)
+    { name: 'Herbal Shampoo 250ml',        cat: 'Personal Care & Cosmetics', cp:  150, up:  225, expiry: daysFromNow(16)  }, // 🟡 Warning (≤30d)
+    { name: 'Organic Face Wash 150ml',     cat: 'Personal Care & Cosmetics', cp:  130, up:  195, expiry: daysFromNow(24)  }, // 🟡 Warning (≤30d)
+    { name: 'Rose Water Toner 200ml',      cat: 'Personal Care & Cosmetics', cp:   90, up:  140, expiry: daysFromNow(20)  }, // 🟡 Warning (≤30d)
+    { name: 'Nourishing Body Lotion 400ml',cat: 'Personal Care & Cosmetics', cp:  210, up:  310, expiry: daysFromNow(65)  }, // 🔵 Soon (≤90d)
+    { name: 'Lip Balm with Shea Butter',   cat: 'Personal Care & Cosmetics', cp:   60, up:   95, expiry: daysFromNow(85)  }, // 🔵 Soon (≤90d)
+    { name: 'Exfoliating Coffee Scrub 100g',cat: 'Personal Care & Cosmetics', cp: 175, up: 250, expiry: daysFromNow(170) }, // ✅ Fresh
+    { name: 'Herbal Hair Vitalizer Oil 200ml',cat: 'Personal Care & Cosmetics',cp: 230, up: 330, expiry: daysFromNow(200), isDead: true }, // ✅ Fresh, Dead stock
+    { name: 'Hydrating Clay Face Mask 100g',cat: 'Personal Care & Cosmetics', cp: 160, up: 240, expiry: daysFromNow(230) }, // ✅ Fresh
+    { name: 'Tea Tree Blemish Serum 30ml', cat: 'Personal Care & Cosmetics', cp:  320, up:  480, expiry: daysFromNow(250), isLow: true  }, // ✅ Fresh, Low stock
   ];
 
   const deadCutoff = now - (130 * D);
   const reorderLevel = 15;
 
-  return products.map((p, index) => {
+  return products.map((p) => {
     let stock = Math.floor(Math.random() * 50) + 20;
     let lastSaleAtMillis = now - (Math.random() * 10 * D);
 
-    if (index >= 17 && index < 23) {
+    if (p.isDead) {
       // Dead stock items (no sales in >90 days)
       lastSaleAtMillis = deadCutoff - (Math.random() * 20 * D);
       stock = Math.floor(Math.random() * 40) + 20;
-    } else if (index >= 23 && index < 28) {
+    } else if (p.isLow) {
       // Low stock items
       stock = Math.floor(Math.random() * reorderLevel) + 1;
     }

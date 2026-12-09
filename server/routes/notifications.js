@@ -165,6 +165,26 @@ async function generateAlerts(businessId) {
   return alerts;
 }
 
+/**
+ * Groups generated alert items into the summary sections expected by sendStockAlertEmail.
+ */
+function buildAlertSummary(alerts) {
+  const mapItem = (a) => ({
+    productName:  a.productName,
+    categoryName: a.category,
+    currentStock: a.stock,
+    daysLeft:     a.daysLeft,
+    daysInactive: a.daysInactive
+  });
+
+  return {
+    expired:   alerts.filter(a => a.severity === 'expired').map(mapItem),
+    critical:  alerts.filter(a => a.type === 'expiry' && a.severity === 'critical').map(mapItem),
+    lowStock:  alerts.filter(a => a.type === 'low_stock' || a.type === 'out_of_stock').map(mapItem),
+    deadStock: alerts.filter(a => a.type === 'dead_stock').map(mapItem),
+  };
+}
+
 // ── GET /api/notifications — live smart alerts for shop manager ──────────────
 router.get('/', verifyToken, async (req, res, next) => {
   try {
@@ -249,5 +269,79 @@ router.post('/dismiss-all', verifyToken, async (req, res, next) => {
   }
 });
 
+// ── POST /api/notifications/send-email — send branded alert email now ────────
+router.post('/send-email', verifyToken, async (req, res, next) => {
+  try {
+    const { businessId, role, email: requesterEmail, name: requesterName } = req.user;
+    if (role !== 'Admin' && role !== 'Manager') {
+      return res.status(403).json({ error: 'Only Admin or Manager can send alert emails.' });
+    }
+
+    const alerts = await generateAlerts(businessId);
+    const alertSummary = buildAlertSummary(alerts);
+    const totalAlerts =
+      alertSummary.expired.length +
+      alertSummary.critical.length +
+      alertSummary.lowStock.length +
+      alertSummary.deadStock.length;
+
+    if (totalAlerts === 0) {
+      return res.json({
+        message: 'No critical/low-stock/dead-stock alerts to email right now.',
+        sentCount: 0,
+        testMode: false,
+      });
+    }
+
+    const bizDoc = await db.collection('businesses').doc(businessId).get();
+    const businessName = bizDoc.exists ? (bizDoc.data()?.businessName || 'Your Store') : 'Your Store';
+
+    const usersSnap = await db.collection('users').where('businessId', '==', businessId).get();
+    const recipientMap = new Map();
+    usersSnap.forEach(uDoc => {
+      const u = uDoc.data();
+      if (u.email && (u.role === 'Manager' || u.role === 'Admin')) {
+        recipientMap.set(u.email.toLowerCase(), { email: u.email, name: u.name || u.role || 'Manager' });
+      }
+    });
+    if (requesterEmail && !recipientMap.has(requesterEmail.toLowerCase())) {
+      recipientMap.set(requesterEmail.toLowerCase(), { email: requesterEmail, name: requesterName || role });
+    }
+
+    const recipients = Array.from(recipientMap.values());
+    if (recipients.length === 0) {
+      return res.status(400).json({ error: 'No Admin or Manager email addresses found for this business.' });
+    }
+
+    let realSent = 0;
+    let lastPreviewUrl = null;
+    let lastSmtpError = null;
+
+    for (const recipient of recipients) {
+      const result = await sendStockAlertEmail(recipient.email, recipient.name, alertSummary, businessName);
+      if (result?.usingReal) {
+        realSent += 1;
+      } else if (result) {
+        lastPreviewUrl = result.previewUrl || lastPreviewUrl;
+        lastSmtpError = result.smtpError || lastSmtpError;
+      }
+    }
+
+    return res.json({
+      message: realSent > 0
+        ? `Alert email sent to ${realSent} recipient(s) (${totalAlerts} alert items).`
+        : 'Real email failed — alert email sent to Ethereal test inbox.',
+      sentCount: recipients.length,
+      realSent,
+      testMode: realSent === 0,
+      previewUrl: lastPreviewUrl,
+      smtpError: lastSmtpError,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 module.exports = router;
 module.exports.generateAlerts = generateAlerts;
+module.exports.buildAlertSummary = buildAlertSummary;

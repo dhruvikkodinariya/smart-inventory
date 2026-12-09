@@ -13,13 +13,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const addBtn       = document.getElementById('btn-add-product');
     const catTabsEl    = document.getElementById('category-tabs');
 
-    // Category emoji map (Food & Beverage only)
+    // Category emoji map
     const catEmoji = {
-        'Food & Beverage':  '🍎',
-        'default':          '📦'
+        'Food & Beverage':              '🍎',
+        'Pharmaceuticals & Healthcare': '💊',
+        'Personal Care & Cosmetics':    '🧴',
+        'default':                      '📦'
     };
 
-    const categories = ['Food & Beverage'];
+    const categories = [
+        'Food & Beverage',
+        'Pharmaceuticals & Healthcare',
+        'Personal Care & Cosmetics'
+    ];
 
     // Populate category dropdowns in modals
     document.querySelectorAll('.category-select').forEach(select => {

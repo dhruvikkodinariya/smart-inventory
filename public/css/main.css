@@ -251,6 +251,60 @@ body::after {
 .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-glow); }
 .form-control::placeholder { color: #475569; }
 
+/* Custom Styled Select Dropdown Boxes */
+select.form-control {
+    width: 100%;
+    padding: 0.75rem 2.6rem 0.75rem 1rem;
+    background-color: rgba(15, 23, 42, 0.75);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    background-size: 16px 16px;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+select.form-control:hover {
+    border-color: rgba(99, 102, 241, 0.45);
+    background-color: rgba(15, 23, 42, 0.9);
+}
+
+select.form-control:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-glow);
+    background-color: rgba(15, 23, 42, 0.98);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a78bfa' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+/* Dropdown Options Popup Menu */
+select.form-control option {
+    background-color: #0f172a;
+    color: #f1f5f9;
+    padding: 0.75rem 1rem;
+    font-size: 0.92rem;
+}
+
+select.form-control option:checked,
+select.form-control option:hover {
+    background-color: #4f46e5;
+    color: #ffffff;
+}
+
+select.form-control option:disabled {
+    color: #64748b;
+    background-color: #090d16;
+}
+
 /* Modals */
 .modal-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;

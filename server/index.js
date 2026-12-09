@@ -48,7 +48,7 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
   app.listen(PORT, () => {
-    console.log(`Server started. Listening on http://localhost:${PORT}`); 3333
+    console.log(`Server started. Listening on http://localhost:${PORT}`);
     startAlertScheduler();
   });
 }

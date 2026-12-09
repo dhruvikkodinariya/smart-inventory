@@ -19,27 +19,31 @@ function generateOtp() {
 router.post('/send-otp', async (req, res, next) => {
   try {
     const { email, name } = req.body;
-    if (!email) return res.status(400).json({ error: 'Email is required.' });
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    if (!normalizedEmail) return res.status(400).json({ error: 'Email is required.' });
 
     const otp = generateOtp();
     const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
 
-    // Store OTP in Firestore (keyed by email)
-    await db.collection('otpStore').doc(email).set({
+    // Store OTP in Firestore (keyed by normalized email)
+    await db.collection('otpStore').doc(normalizedEmail).set({
       otp,
       expiresAt,
-      email,
+      email: normalizedEmail,
       createdAt: Timestamp.now(),
     });
 
     // Send OTP email (real or Ethereal test)
-    const result = await sendOtpEmail(email, otp, name || 'User');
+    const result = await sendOtpEmail(normalizedEmail, otp, name || 'User');
 
     return res.json({
-      message: 'OTP sent successfully. Check your email.',
-      // In test mode, return the Ethereal preview URL so client can show it
+      message: result.usingReal
+        ? 'OTP sent to your email. Check your inbox!'
+        : 'Real email failed — OTP sent to Ethereal test inbox.',
+      // In test mode, return the Ethereal preview URL and reason so client can show it
       previewUrl: result.previewUrl || null,
-      testMode: !!result.previewUrl,
+      testMode: !result.usingReal,
+      smtpError: result.smtpError || null,
     });
   } catch (error) {
     console.error('[send-otp error]', error.message);
@@ -51,9 +55,10 @@ router.post('/send-otp', async (req, res, next) => {
 router.post('/verify-otp', async (req, res, next) => {
   try {
     const { email, otp } = req.body;
-    if (!email || !otp) return res.status(400).json({ error: 'Email and OTP are required.' });
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    if (!normalizedEmail || !otp) return res.status(400).json({ error: 'Email and OTP are required.' });
 
-    const otpDoc = await db.collection('otpStore').doc(email).get();
+    const otpDoc = await db.collection('otpStore').doc(normalizedEmail).get();
     if (!otpDoc.exists) {
       return res.status(400).json({ error: 'No OTP found for this email. Please request a new OTP.' });
     }
@@ -61,7 +66,7 @@ router.post('/verify-otp', async (req, res, next) => {
     const { otp: storedOtp, expiresAt } = otpDoc.data();
 
     if (Date.now() > expiresAt) {
-      await db.collection('otpStore').doc(email).delete();
+      await db.collection('otpStore').doc(normalizedEmail).delete();
       return res.status(400).json({ error: 'OTP has expired. Please request a new one.' });
     }
 
@@ -70,7 +75,7 @@ router.post('/verify-otp', async (req, res, next) => {
     }
 
     // Mark as verified
-    await db.collection('otpStore').doc(email).set({ verified: true }, { merge: true });
+    await db.collection('otpStore').doc(normalizedEmail).set({ verified: true }, { merge: true });
 
     return res.json({ message: 'Email verified successfully!', verified: true });
   } catch (error) {
@@ -82,12 +87,13 @@ router.post('/verify-otp', async (req, res, next) => {
 router.post('/register', async (req, res, next) => {
   try {
     const { idToken, name, email, role, adminCode, businessName, joinCode } = req.body;
-    if (!idToken || !name || !email) {
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    if (!idToken || !name || !normalizedEmail) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
     // ── OTP Verification Check ─────────────────────────────────────────────
-    const otpDoc = await db.collection('otpStore').doc(email).get();
+    const otpDoc = await db.collection('otpStore').doc(normalizedEmail).get();
     if (!otpDoc.exists || !otpDoc.data().verified) {
       return res.status(403).json({ error: 'Email not verified. Please complete OTP verification first.' });
     }
@@ -132,7 +138,7 @@ router.post('/register', async (req, res, next) => {
       await batch.commit();
 
       // Clean up OTP record
-      await db.collection('otpStore').doc(email).delete().catch(() => {});
+      await db.collection('otpStore').doc(normalizedEmail).delete().catch(() => {});
 
       return res.json({
         message: 'Business created & Admin registered',
@@ -176,7 +182,7 @@ router.post('/register', async (req, res, next) => {
       await db.collection('users').doc(uid).set(userData, { merge: true });
 
       // Clean up OTP record
-      await db.collection('otpStore').doc(email).delete().catch(() => {});
+      await db.collection('otpStore').doc(normalizedEmail).delete().catch(() => {});
 
       return res.json({
         message: `${role} registered & joined business`,

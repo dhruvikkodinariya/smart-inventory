@@ -14,8 +14,12 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             products = await API.products.getAll();
             if (productSelect) {
-                productSelect.innerHTML = '<option value="">Select Product...</option>' + 
-                    products.map(p => `<option value="${p.id}">${p.productName || p.name || 'Unknown'} (Stock: ${p.currentStock ?? 0})</option>`).join('');
+                productSelect.innerHTML = '<option value="">Select a product to sell...</option>' + 
+                    products.map(p => {
+                        const stock = p.currentStock ?? 0;
+                        const isOut = stock <= 0;
+                        return `<option value="${p.id}" ${isOut ? 'disabled' : ''}>${p.productName || p.name || 'Unknown'} — ${isOut ? '⛔ Out of Stock' : `Stock: ${stock}`}</option>`;
+                    }).join('');
             }
             loadRecentSales();
         } catch(e) {

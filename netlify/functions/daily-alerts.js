@@ -1,6 +1,9 @@
 const { runScheduledAlertEmails } = require('../../server/scheduler');
 
 module.exports.handler = async () => {
-  await runScheduledAlertEmails();
-  return { statusCode: 200 };
+  const summary = await runScheduledAlertEmails();
+  return {
+    statusCode: 200,
+    body: JSON.stringify(summary),
+  };
 };

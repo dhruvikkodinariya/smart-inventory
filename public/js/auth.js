@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.log('%c📧 Test OTP Email Preview:', 'color:#a78bfa;font-weight:bold;font-size:14px;');
                 console.log('%c👉 ' + resp.previewUrl, 'color:#60a5fa;');
                 // Show a visible banner on the page
-                showEtherealBanner(resp.previewUrl);
+                showEtherealBanner(resp.previewUrl, resp.smtpError);
             } else {
                 showToast(`✉️ OTP sent to ${email} — check your inbox!`, 'success');
             }
@@ -128,7 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ── Ethereal Test Mode Banner ──────────────────────────────────────────
-    function showEtherealBanner(previewUrl) {
+    function showEtherealBanner(previewUrl, smtpError) {
         // Remove any existing banner
         document.getElementById('ethereal-banner')?.remove();
 
@@ -145,11 +145,15 @@ document.addEventListener('DOMContentLoaded', () => {
             line-height: 1.6;
             animation: fadeIn 0.3s ease;
         `;
+        const reasonLine = smtpError
+            ? `<div style="color:#fbbf24;font-size:0.76rem;margin-bottom:0.4rem;">⚠️ ${smtpError}</div>`
+            : '';
         banner.innerHTML = `
             <div style="display:flex;align-items:flex-start;gap:0.75rem;">
                 <span style="font-size:1.3rem;">🧪</span>
                 <div>
                     <strong style="color:#a78bfa;display:block;margin-bottom:0.3rem;">Test Mode — Ethereal Email</strong>
+                    ${reasonLine}
                     Your OTP was sent to a <em>fake inbox</em> (not a real email).<br>
                     Click the link below to open and view the OTP email in your browser:
                     <a href="${previewUrl}" target="_blank" rel="noopener" style="

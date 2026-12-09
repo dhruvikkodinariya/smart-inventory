@@ -56,26 +56,30 @@ async function createEtherealTransporter() {
  */
 async function sendMailWithFallback(buildMailOptions) {
   let usingReal = isSmtpConfigured();
+  let smtpError = null;
 
   if (usingReal) {
     try {
       const transporter = createGmailTransporter();
       const mailOptions = buildMailOptions(true);
       const info = await transporter.sendMail(mailOptions);
-      return { info, previewUrl: null, usingReal: true };
+      return { info, previewUrl: null, usingReal: true, smtpError: null };
     } catch (err) {
       const isAuthError = err.code === 'EAUTH' || /535|Invalid login|BadCredentials/i.test(err.message || '');
       if (!isAuthError) throw err;
-      console.warn('[Email] ⚠️ Gmail SMTP login failed (check App Password in .env). Falling back to Ethereal test mode...');
+      smtpError = 'Gmail SMTP rejected SMTP_EMAIL / SMTP_PASSWORD (535 BadCredentials). Generate a new Gmail App Password and update .env / Netlify env vars.';
+      console.warn(`[Email] ⚠️ ${smtpError} Falling back to Ethereal test mode...`);
       usingReal = false;
     }
+  } else {
+    smtpError = 'SMTP_EMAIL or SMTP_PASSWORD is not configured.';
   }
 
   const transporter = await createEtherealTransporter();
   const mailOptions = buildMailOptions(false);
   const info = await transporter.sendMail(mailOptions);
   const previewUrl = nodemailer.getTestMessageUrl(info);
-  return { info, previewUrl, usingReal: false };
+  return { info, previewUrl, usingReal: false, smtpError };
 }
 
 /**
@@ -139,7 +143,7 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
     </html>
   `;
 
-  const { info, previewUrl, usingReal } = await sendMailWithFallback((real) => ({
+  const { info, previewUrl, usingReal, smtpError } = await sendMailWithFallback((real) => ({
     from: `"${fromName}" <${real ? (process.env.SMTP_EMAIL || '').trim() : 'stocksense@ethereal.example'}>`,
     to: toEmail,
     subject: `${otp} — Your StockSense Verification Code`,
@@ -161,7 +165,7 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
     console.log(`[Email] OTP sent to ${toEmail} — Message ID: ${info.messageId}`);
   }
 
-  return { info, previewUrl };
+  return { info, previewUrl, usingReal, smtpError };
 }
 
 /**
@@ -338,7 +342,7 @@ async function sendStockAlertEmail(toEmail, managerName, alertSummary, businessN
     ? `🚨 [${businessName}] ${urgentCount} Urgent Inventory Alert(s) — StockSense`
     : `📦 [${businessName}] Inventory Update — ${totalAlerts} Item(s) Need Attention`;
 
-  const { info, previewUrl, usingReal } = await sendMailWithFallback((real) => ({
+  const { info, previewUrl, usingReal, smtpError } = await sendMailWithFallback((real) => ({
     from: `"${fromName} Alerts" <${real ? (process.env.SMTP_EMAIL || '').trim() : 'stocksense@ethereal.example'}>`,
     to: toEmail,
     subject,
@@ -355,11 +359,11 @@ async function sendStockAlertEmail(toEmail, managerName, alertSummary, businessN
     console.log('║  👉 Preview URL:                                          ║');
     console.log(`║  ${(previewUrl || 'N/A').substring(0, 57).padEnd(57)} ║`);
     console.log('╚═══════════════════════════════════════════════════════════╝\n');
-    return { info, previewUrl };
+    return { info, previewUrl, usingReal: false, smtpError };
   }
 
   console.log(`[StockAlert] Email sent to ${toEmail} — ${totalAlerts} alerts — ID: ${info.messageId}`);
-  return { info, previewUrl: null };
+  return { info, previewUrl: null, usingReal: true, smtpError: null };
 }
 
 module.exports = { sendOtpEmail, sendStockAlertEmail, isSmtpConfigured };

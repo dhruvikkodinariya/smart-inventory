@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (user.role === 'Admin') {
             seedBtn.style.display = 'block';
             seedBtn.addEventListener('click', async () => {
-                const confirmed = await showConfirm('Seed 30 demo Food & Beverage products into your business inventory?');
+                const confirmed = await showConfirm('Seed demo products across 3 categories (Food & Beverage, Healthcare, Cosmetics)?');
                 if (confirmed) {
                     try {
                         const originalText = seedBtn.textContent;
@@ -249,6 +249,24 @@ window.dismissNotif = async (alertId, btn) => {
         await loadNotifications(); // refresh badge count
     } catch (err) {
         showToast('Could not dismiss notification', 'error');
+    }
+};
+
+window.sendAlertEmailNow = async (btn) => {
+    const origText = btn ? btn.textContent : '📧 Email Alerts';
+    try {
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+        const resp = await API.notifications.sendEmail();
+        if (resp.testMode && resp.previewUrl) {
+            const reason = resp.smtpError ? ` (${resp.smtpError})` : '';
+            showToast(`🧪 Sent to Ethereal test inbox${reason} <a href="${resp.previewUrl}" target="_blank" style="color:#a78bfa;text-decoration:underline;">Preview</a>`, 'info');
+        } else {
+            showToast(`📧 ${resp.message || 'Alert email sent!'}`, 'success');
+        }
+    } catch (err) {
+        showToast(err.message || 'Could not send alert email', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
     }
 };
 

@@ -38,13 +38,41 @@
         }
         .filter-group .form-control {
             min-width: 140px;
+            height: 40px;
             padding: 0.5rem 0.85rem;
-            font-size: 0.85rem;
+            font-size: 0.88rem;
+        }
+        .filter-group select.form-control {
+            min-width: 170px;
+            height: 40px;
+            padding: 0.5rem 2.5rem 0.5rem 0.95rem;
+            cursor: pointer;
         }
         #custom-range-inputs {
             display: flex;
             gap: 0.5rem;
             align-items: flex-end;
+        }
+        @media (max-width: 768px) {
+            .report-filters {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 1rem;
+            }
+            .filter-group {
+                width: 100%;
+            }
+            .filter-group select.form-control,
+            .filter-group input.form-control,
+            #btn-generate {
+                width: 100%;
+                min-width: 0;
+            }
+            #custom-range-inputs {
+                flex-direction: column;
+                width: 100%;
+                gap: 0.75rem;
+            }
         }
 
         /* ─── Stat Cards Row ─────────────────────────────────────────────── */

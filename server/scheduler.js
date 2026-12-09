@@ -7,7 +7,7 @@
  */
 const { db, Timestamp } = require('./firebase-admin');
 const { sendStockAlertEmail, isSmtpConfigured } = require('./emailService');
-const { generateAlerts } = require('./routes/notifications');
+const { generateAlerts, buildAlertSummary } = require('./routes/notifications');
 
 const CHECK_INTERVAL_MS = (Number(process.env.ALERT_CHECK_INTERVAL_MINUTES) || 60) * 60 * 1000;
 const INITIAL_DELAY_MS  = 10 * 1000; // Wait 10s after server boot
@@ -16,35 +16,18 @@ function getTodayDateKey() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); // YYYY-MM-DD
 }
 
-function buildAlertSummary(alerts) {
-  const mapItem = (a) => ({
-    productName:  a.productName,
-    categoryName: a.category,
-    currentStock: a.stock,
-    daysLeft:     a.daysLeft,
-    daysInactive: a.daysInactive
-  });
-
-  return {
-    expired:   alerts.filter(a => a.severity === 'expired').map(mapItem),
-    critical:  alerts.filter(a => a.type === 'expiry' && a.severity === 'critical').map(mapItem),
-    lowStock:  alerts.filter(a => a.type === 'low_stock' || a.type === 'out_of_stock').map(mapItem),
-    deadStock: alerts.filter(a => a.type === 'dead_stock').map(mapItem),
-  };
-}
-
 async function sendAlertsForBusiness(businessId) {
   const todayKey = getTodayDateKey();
   const bizDoc = await db.collection('businesses').doc(businessId).get();
-  if (!bizDoc.exists) return;
+  if (!bizDoc.exists) return { status: 'missing' };
 
   const bizData      = bizDoc.data() || {};
   const businessName = bizData.businessName || 'Your Store';
 
-  // Skip if already sent today
+  // Skip if real alert email already sent today
   if (bizData.lastAlertEmailSentDate === todayKey) {
     console.log(`[Scheduler] Skipping "${businessName}" — already sent today (${todayKey}).`);
-    return;
+    return { status: 'already_sent' };
   }
 
   const alerts = await generateAlerts(businessId);
@@ -57,7 +40,7 @@ async function sendAlertsForBusiness(businessId) {
 
   if (totalAlerts === 0) {
     console.log(`[Scheduler] Skipping "${businessName}" — 0 active alerts.`);
-    return;
+    return { status: 'no_alerts' };
   }
 
   // Find all Managers and Admins for this business
@@ -75,45 +58,62 @@ async function sendAlertsForBusiness(businessId) {
 
   if (recipients.length === 0) {
     console.log(`[Scheduler] Skipping "${businessName}" — no Admin/Manager recipients found.`);
-    return;
+    return { status: 'no_recipients' };
   }
 
-  let sentAny = false;
+  let sentRealAny = false;
+  let lastSmtpError = null;
   for (const recipient of recipients) {
     try {
-      await sendStockAlertEmail(recipient.email, recipient.name, alertSummary, businessName);
-      sentAny = true;
+      const result = await sendStockAlertEmail(recipient.email, recipient.name, alertSummary, businessName);
+      if (result?.usingReal) {
+        sentRealAny = true;
+      } else if (result?.smtpError) {
+        lastSmtpError = result.smtpError;
+      }
     } catch (emailErr) {
+      lastSmtpError = emailErr.message;
       console.error(`[Scheduler] Failed sending alert email to ${recipient.email}:`, emailErr.message);
     }
   }
 
-  if (sentAny) {
+  // Only lock today's date when at least one real email actually succeeded
+  if (sentRealAny) {
     await db.collection('businesses').doc(businessId).update({
       lastAlertEmailSentDate: todayKey,
       lastAlertEmailSentAt:   Timestamp.now()
     });
     console.log(`[Scheduler] ✅ Sent ${totalAlerts} alert(s) to ${recipients.length} manager(s) for "${businessName}".`);
+    return { status: 'sent', totalAlerts, recipients: recipients.length };
   }
+
+  console.warn(`[Scheduler] ⚠️ Did not mark "${businessName}" as sent — no real email delivered (${lastSmtpError || 'Ethereal fallback'}).`);
+  return { status: 'smtp_failed', error: lastSmtpError };
 }
 
 async function runScheduledAlertEmails() {
   const todayKey = getTodayDateKey();
   console.log(`[Scheduler] Checking inventory alerts for ${todayKey}...`);
+  const summary = { date: todayKey, checked: 0, sent: 0, skipped: 0, failed: 0 };
 
   try {
     const bizSnap = await db.collection('businesses').get();
     if (bizSnap.empty) {
       console.log('[Scheduler] No businesses found.');
-      return;
+      return summary;
     }
 
     for (const bizDoc of bizSnap.docs) {
-      await sendAlertsForBusiness(bizDoc.id);
+      summary.checked += 1;
+      const res = await sendAlertsForBusiness(bizDoc.id);
+      if (res?.status === 'sent') summary.sent += 1;
+      else if (res?.status === 'smtp_failed') summary.failed += 1;
+      else summary.skipped += 1;
     }
   } catch (err) {
     console.error('[Scheduler] Error during scheduled alert check:', err.message);
   }
+  return summary;
 }
 
 function startAlertScheduler() {
