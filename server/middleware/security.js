@@ -51,11 +51,14 @@ function createRateLimiter({ windowMs = 60_000, max = 60, keyPrefix = 'global', 
 }
 
 function buildCorsOptions() {
-  const configuredOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  const configuredOrigins = `${process.env.APP_URL || ''},${process.env.CUSTOM_DOMAINS || ''}`
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
   const allowedOrigins = new Set([
     'https://stocksense-smart-inventory.netlify.app',
-    configuredOrigin,
-  ].filter(Boolean));
+    ...configuredOrigins,
+  ]);
 
   return {
     origin(origin, callback) {

@@ -415,7 +415,7 @@ async function reqJson(baseUrl, method, urlPath, { token, body, ip } = {}) {
     assert.strictEqual(body.runtime, 'cloudflare-workers');
   });
 
-  await test('Edge', 'OPTIONS /api/bills returns 204 CORS headers & unauthenticated routes return 401', async () => {
+  await test('Edge', 'OPTIONS /api/bills returns 204 CORS headers, custom domain works, & unauthenticated routes return 401', async () => {
     const opt = await handleApiRequest(
       new Request('https://edge.local/api/bills', { method: 'OPTIONS', headers: { Origin: 'https://stocksense-smart-inventory.netlify.app' } }),
       mockEnv,
@@ -423,6 +423,15 @@ async function reqJson(baseUrl, method, urlPath, { token, body, ip } = {}) {
     );
     assert.strictEqual(opt.status, 204);
     assert(opt.headers.get('Access-Control-Allow-Methods').includes('DELETE'));
+
+    // Any free-for-dev custom domain pointed to the Worker works cleanly on same-origin
+    const customOpt = await handleApiRequest(
+      new Request('https://myshop.dpdns.org/api/health', { method: 'GET', headers: { Origin: 'https://myshop.dpdns.org' } }),
+      mockEnv,
+      mockCtx
+    );
+    assert.strictEqual(customOpt.status, 200);
+    assert.strictEqual(customOpt.headers.get('Access-Control-Allow-Origin'), 'https://myshop.dpdns.org');
 
     const r1 = await handleApiRequest(new Request('https://edge.local/api/bills'), mockEnv, mockCtx);
     const r2 = await handleApiRequest(new Request('https://edge.local/api/analytics/overview'), mockEnv, mockCtx);

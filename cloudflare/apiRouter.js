@@ -193,9 +193,16 @@ function timestampToMs(ts, fallbackMs = Date.now()) {
 
 function buildSecurityHeaders(request, env) {
   const origin = request.headers.get('origin') || '';
-  const configured = (env.APP_URL || '').trim().replace(/\/+$/, '');
+  const requestOrigin = new URL(request.url).origin;
+  const extraOrigins = new Set(
+    `${env.APP_URL || ''},${env.CUSTOM_DOMAINS || ''}`
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
+  );
   const allowed = !origin ||
-    origin === configured ||
+    origin === requestOrigin ||
+    extraOrigins.has(origin) ||
     /^https:\/\/[a-z0-9-]+\.(pages\.dev|workers\.dev)$/i.test(origin) ||
     /^https:\/\/([a-z0-9-]+--)?stocksense-smart-inventory\.netlify\.app$/i.test(origin) ||
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
