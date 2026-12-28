@@ -376,6 +376,139 @@ compStyles.innerHTML = `
   color: #334155;
 }
 
+/* ─── Footer Info Modal (Help / Privacy / Contact) ─────────────────────── */
+.ss-footer-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 18, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.ss-footer-modal-overlay.open {
+  display: flex;
+}
+.ss-footer-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: 86vh;
+  overflow-y: auto;
+  background: rgba(15, 21, 38, 0.98);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  color: #f1f5f9;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  animation: fadeIn 0.2s ease;
+}
+.ss-footer-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.1rem 1.35rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(139, 92, 246, 0.06));
+}
+.ss-footer-modal-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ss-footer-modal-close {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 1.15rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ss-footer-modal-close:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+.ss-footer-modal-body {
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: #cbd5e1;
+}
+.ss-info-block {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 0.8rem 0.95rem;
+}
+.ss-info-block strong {
+  color: #a5b4fc;
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.84rem;
+}
+.ss-contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(99, 102, 241, 0.22);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+}
+.ss-contact-label {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.ss-contact-val {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-top: 0.1rem;
+  word-break: break-all;
+}
+.ss-contact-actions {
+  display: flex;
+  gap: 0.45rem;
+}
+.ss-contact-btn {
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.15);
+  color: #c7d2fe;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ss-contact-btn:hover {
+  background: rgba(99, 102, 241, 0.3);
+}
+.ss-contact-btn.whatsapp {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+.ss-contact-btn.whatsapp:hover {
+  background: rgba(16, 185, 129, 0.28);
+}
+
 /* Adjust main content to account for fixed header */
 .main-content {
   padding-top: calc(56px + 2rem) !important;
@@ -745,12 +878,138 @@ function renderFooter() {
       <span>© ${year} All rights reserved</span>
     </div>
     <div class="footer-links">
-      <a href="#">Help</a>
-      <a href="#">Privacy</a>
-      <a href="#">Contact</a>
+      <a href="#help" data-footer-modal="help">Help</a>
+      <a href="#privacy" data-footer-modal="privacy">Privacy</a>
+      <a href="#contact" data-footer-modal="contact">Contact</a>
     </div>
     <div class="footer-powered">Powered by <strong style="color:#6366f1">StockSense</strong> — Smart Inventory</div>
   `;
+
+  footerEl.querySelectorAll('[data-footer-modal]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      openFooterInfoModal(link.dataset.footerModal);
+    });
+  });
+}
+
+function openFooterInfoModal(type) {
+  let overlay = document.getElementById('ss-footer-modal-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'ss-footer-modal-overlay';
+    overlay.className = 'ss-footer-modal-overlay';
+    overlay.innerHTML = `
+      <div class="ss-footer-modal" role="dialog" aria-modal="true" aria-labelledby="ss-footer-modal-title">
+        <div class="ss-footer-modal-head">
+          <div class="ss-footer-modal-title" id="ss-footer-modal-title"></div>
+          <button type="button" class="ss-footer-modal-close" id="ss-footer-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <div class="ss-footer-modal-body" id="ss-footer-modal-body"></div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const closeModal = () => overlay.classList.remove('open');
+    overlay.querySelector('#ss-footer-modal-close').addEventListener('click', closeModal);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && overlay.classList.contains('open')) closeModal();
+    });
+  }
+
+  const titleEl = overlay.querySelector('#ss-footer-modal-title');
+  const bodyEl  = overlay.querySelector('#ss-footer-modal-body');
+
+  if (type === 'help') {
+    titleEl.textContent = '❓ Help & Quick Guide';
+    bodyEl.innerHTML = `
+      <div class="ss-info-block">
+        <strong>1. Inventory, Measurements &amp; Pictures</strong>
+        Add products with their unit (<code>kg</code>, <code>g</code>, <code>L</code>, <code>ml</code>, <code>pcs</code>, <code>dozen</code>, <code>pack</code>, <code>box</code>, <code>bag</code>, <code>bottle</code>) and upload or link a product photo. Restock any item anytime from the Inventory table.
+      </div>
+      <div class="ss-info-block">
+        <strong>2. Billing Loose Quantities in Log Sale</strong>
+        If a product is stocked in <code>kg</code> or <code>L</code> (for example, a 20 kg Sugar bag), choose <code>g</code> or <code>ml</code> in <em>Billing Unit</em> or tap quick chips like <code>250 g</code> / <code>500 g</code>. Stock and total bill calculate automatically.
+      </div>
+      <div class="ss-info-block">
+        <strong>3. Smart Alerts &amp; Dead Stock</strong>
+        Items expiring soon, low in stock, out of stock, or unsold for 90+ days appear in Dashboard Alerts and daily email digests.
+      </div>
+      <div class="ss-info-block">
+        <strong>4. Team Roles &amp; Mobile App</strong>
+        Admins manage businesses and share the Join Code with Managers. Install StockSense as an app on Android, iOS, or PC via <strong>Install App / Add to Home Screen</strong>.
+      </div>
+    `;
+  } else if (type === 'privacy') {
+    titleEl.textContent = '🔒 Privacy & Database Security';
+    bodyEl.innerHTML = `
+      <div class="ss-info-block">
+        <strong>Business Data Isolation</strong>
+        Every business account has an isolated tenant workspace (<code>businessId</code>). Users can only view and modify inventory, sales, notices, and reports belonging to their own business.
+      </div>
+      <div class="ss-info-block">
+        <strong>Backend-Enforced Database Protection</strong>
+        Direct client-side access to Firestore is blocked by security rules. All requests pass through authenticated API endpoints using verified Firebase ID tokens, input validation, rate limiting, and role checks.
+      </div>
+      <div class="ss-info-block">
+        <strong>Immutable Audit Trail</strong>
+        Product creation/edits/deletions, stock adjustments, and sales are recorded in an Admin-only immutable database audit log inside Analytics.
+      </div>
+      <div class="ss-info-block">
+        <strong>Email OTP &amp; Media Storage</strong>
+        New registrations require email OTP verification. Uploaded profile/product images are compressed and stored strictly for your business workspace and never shared with third parties.
+      </div>
+    `;
+  } else {
+    titleEl.textContent = '📞 Contact Support';
+    bodyEl.innerHTML = `
+      <p style="margin:0;color:#94a3b8;">Need help with StockSense setup, team onboarding, or custom features? Reach out directly:</p>
+      <div class="ss-contact-row">
+        <div>
+          <div class="ss-contact-label">📱 Mobile No.</div>
+          <div class="ss-contact-val">+91 7567454695</div>
+        </div>
+        <div class="ss-contact-actions">
+          <a href="tel:+917567454695" class="ss-contact-btn">Call</a>
+          <button type="button" class="ss-contact-btn ss-copy-btn" data-copy="7567454695">Copy</button>
+        </div>
+      </div>
+      <div class="ss-contact-row">
+        <div>
+          <div class="ss-contact-label">💬 WhatsApp No.</div>
+          <div class="ss-contact-val">+91 7567454695</div>
+        </div>
+        <div class="ss-contact-actions">
+          <a href="https://wa.me/917567454695" target="_blank" rel="noopener noreferrer" class="ss-contact-btn whatsapp">Chat on WhatsApp</a>
+          <button type="button" class="ss-contact-btn ss-copy-btn" data-copy="7567454695">Copy</button>
+        </div>
+      </div>
+      <div class="ss-contact-row">
+        <div>
+          <div class="ss-contact-label">✉️ Email</div>
+          <div class="ss-contact-val">dhruvikssasit@gmail.com</div>
+        </div>
+        <div class="ss-contact-actions">
+          <a href="mailto:dhruvikssasit@gmail.com?subject=StockSense%20Support" class="ss-contact-btn">Send Email</a>
+          <button type="button" class="ss-contact-btn ss-copy-btn" data-copy="dhruvikssasit@gmail.com">Copy</button>
+        </div>
+      </div>
+    `;
+  }
+
+  bodyEl.querySelectorAll('.ss-copy-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.copy;
+      navigator.clipboard?.writeText(val).then(() => {
+        if (typeof showToast === 'function') showToast(`Copied ${val}`, 'success');
+      }).catch(() => {});
+    });
+  });
+
+  overlay.classList.add('open');
 }
 
 // ── Sidebar Logo Update ───────────────────────────────────────────────────
