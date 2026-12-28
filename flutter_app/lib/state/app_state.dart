@@ -41,13 +41,32 @@ class AppState extends ChangeNotifier {
     final resp = await api.request(
       '/api/auth/login',
       method: 'POST',
-      body: {'idToken': fb['idToken']},
+      body: {'idToken': fb['idToken'], 'password': password},
       authRequired: false,
     ) as Map<String, dynamic>;
 
     user = AppUser.fromAuthPayload(resp);
     await _persistSession(fb['idToken'].toString(), fb['refreshToken']?.toString());
     notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> sendResetOtp(String email) async {
+    final resp = await api.request(
+      '/api/auth/forgot-password/send-otp',
+      method: 'POST',
+      body: {'email': email.trim()},
+      authRequired: false,
+    );
+    return Map<String, dynamic>.from(resp as Map);
+  }
+
+  Future<void> resetPassword(String email, String otp, String newPassword) async {
+    await api.request(
+      '/api/auth/forgot-password/reset',
+      method: 'POST',
+      body: {'email': email.trim(), 'otp': otp.trim(), 'newPassword': newPassword},
+      authRequired: false,
+    );
   }
 
   Future<Map<String, dynamic>> sendOtp(String email, String name) async {
@@ -95,6 +114,7 @@ class AppState extends ChangeNotifier {
         'idToken': fb['idToken'],
         'name': name.trim(),
         'email': email.trim(),
+        'password': password,
         'role': role,
         if (role == 'Admin') 'adminCode': adminCode?.trim(),
         if (role == 'Admin') 'businessName': businessName?.trim(),

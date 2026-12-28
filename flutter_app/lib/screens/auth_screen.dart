@@ -114,6 +114,91 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _openForgotPasswordDialog() async {
+    final emailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    final otpCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    bool otpSent = false;
+    bool busy = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Text('Reset Password'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Registered Email'),
+                ),
+                const SizedBox(height: 10),
+                if (!otpSent)
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            setModalState(() => busy = true);
+                            try {
+                              await context.read<AppState>().sendResetOtp(emailCtrl.text);
+                              setModalState(() => otpSent = true);
+                              _snack('Reset OTP sent to ${emailCtrl.text.trim()}');
+                            } catch (e) {
+                              _snack(e.toString(), isError: true);
+                            } finally {
+                              setModalState(() => busy = false);
+                            }
+                          },
+                    child: const Text('Send Reset OTP'),
+                  )
+                else ...[
+                  TextField(
+                    controller: otpCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: '6-Digit Reset OTP'),
+                  ),
+                  TextField(
+                    controller: newPassCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'New Password (min 6 chars)'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            if (otpSent)
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setModalState(() => busy = true);
+                        try {
+                          await context.read<AppState>().resetPassword(
+                                emailCtrl.text,
+                                otpCtrl.text,
+                                newPassCtrl.text,
+                              );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _snack('Password updated! Sign in with your new password.');
+                        } catch (e) {
+                          _snack(e.toString(), isError: true);
+                        } finally {
+                          setModalState(() => busy = false);
+                        }
+                      },
+                child: const Text('Update Password'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.of(context).size.width >= 820;
@@ -214,6 +299,14 @@ class _AuthScreenState extends State<AuthScreen> {
               decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
             ),
           ],
+          if (_isLogin)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _loading ? null : _openForgotPasswordDialog,
+                child: const Text('Forgot Password?'),
+              ),
+            ),
           if (!_isLogin && _otpVerified) ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(

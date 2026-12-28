@@ -47,57 +47,91 @@ document.addEventListener('DOMContentLoaded', async () => {
         joinCodePanel.style.display = 'block';
     }
 
-    // Load dashboard stats + charts
+    // Load dashboard stats, charts, and expiring widget in a single combined call (with automatic legacy fallback)
     try {
-        const [summary, deadStock, salesTrend, byCategory] = await Promise.all([
-            API.analytics.summary().catch(() => ({ totalProducts:0, totalInventoryValue:0, capitalLockedInDeadStock:0, lowStockCount:0 })),
-            API.analytics.deadStock().catch(() => ({ deadStock:[] })),
-            API.analytics.salesTrend().catch(() => ({ months:[], totals:[] })),
-            API.analytics.byCategory().catch(() => ({ categories:[], values:[] }))
-        ]);
+        let overview;
+        if (API.analytics && typeof API.analytics.overview === 'function') {
+            try {
+                overview = await API.analytics.overview();
+            } catch (ovErr) {
+                // Automatic fallback if talking to an older cached backend lacking /overview
+                if (/404|not found/i.test(ovErr.message || '')) {
+                    const [summary, deadStock, salesTrend, byCategory, expiringSoon] = await Promise.all([
+                        API.analytics.summary(),
+                        API.analytics.deadStock(),
+                        API.analytics.salesTrend(),
+                        API.analytics.byCategory(),
+                        API.analytics.expiringSoon().catch(() => null),
+                    ]);
+                    overview = { summary, deadStock, salesTrend, byCategory, expiringSoon };
+                } else {
+                    throw ovErr;
+                }
+            }
+        } else {
+            const [summary, deadStock, salesTrend, byCategory, expiringSoon] = await Promise.all([
+                API.analytics.summary(),
+                API.analytics.deadStock(),
+                API.analytics.salesTrend(),
+                API.analytics.byCategory(),
+                API.analytics.expiringSoon().catch(() => null),
+            ]);
+            overview = { summary, deadStock, salesTrend, byCategory, expiringSoon };
+        }
+
+        const summary = overview.summary || { totalProducts:0, totalInventoryValue:0, capitalLockedInDeadStock:0, lowStockCount:0 };
+        const deadStock = overview.deadStock || { deadStock:[] };
+        const salesTrend = overview.salesTrend || { months:[], totals:[] };
+        const byCategory = overview.byCategory || { categories:[], values:[] };
 
         const animateValue = (id, start, end, duration, format = false) => {
             const obj = document.getElementById(id);
             if (!obj) return;
+            const safeEnd = Number.isFinite(Number(end)) ? Number(end) : 0;
             let startTimestamp = null;
             const step = (timestamp) => {
                 if (!startTimestamp) startTimestamp = timestamp;
                 const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-                const current  = Math.floor(progress * (end - start) + start);
+                const current  = Math.floor(progress * (safeEnd - start) + start);
                 obj.innerHTML  = format ? formatCurrency(current) : current;
                 if (progress < 1) window.requestAnimationFrame(step);
             };
             window.requestAnimationFrame(step);
         };
 
-        animateValue('stat-total-products',   0, summary.totalProducts            || 0, 1000);
-        animateValue('stat-inventory-value',  0, summary.totalInventoryValue       || 0, 1000, true);
-        animateValue('stat-dead-stock-value', 0, summary.capitalLockedInDeadStock || 0, 1000, true);
-        animateValue('stat-low-stock',        0, summary.lowStockCount             || 0, 1000);
+        animateValue('stat-total-products',   0, summary.totalProducts            || 0, 650);
+        animateValue('stat-inventory-value',  0, summary.totalInventoryValue       || 0, 650, true);
+        animateValue('stat-dead-stock-value', 0, summary.capitalLockedInDeadStock || 0, 650, true);
+        animateValue('stat-low-stock',        0, summary.lowStockCount             || 0, 650);
 
-        const dsItems = deadStock.deadStock || deadStock;
-        if (window.initDeadStockChart)  initDeadStockChart(dsItems.slice(0, 5));
-        if (window.initSalesTrendChart) initSalesTrendChart(salesTrend);
-        if (window.initCategoryChart)   initCategoryChart(byCategory);
+        const dsItems = Array.isArray(deadStock.deadStock) ? deadStock.deadStock : (Array.isArray(deadStock) ? deadStock : []);
+        try {
+            if (window.initDeadStockChart)  initDeadStockChart(dsItems.slice(0, 5));
+            if (window.initSalesTrendChart) initSalesTrendChart(salesTrend);
+            if (window.initCategoryChart)   initCategoryChart(byCategory);
+        } catch (chartErr) {
+            console.warn('[Dashboard] Chart render skipped:', chartErr.message);
+        }
 
+        renderExpiringSoon(overview.expiringSoon);
     } catch (err) {
-        showToast('Error loading dashboard data', 'error');
+        console.error('[Dashboard] Load error:', err);
+        const reason = err?.message ? `: ${err.message}` : '';
+        showToast(`Error loading dashboard data${reason}`, 'error');
+        renderExpiringSoon(null);
     }
-
-    // ── Expiring Soon Widget ───────────────────────────────────────────────
-    loadExpiringSoon();
 
     // ── StockSense Notifications (Manager/Admin) ───────────────────────────
     loadNotifications();
 });
 
-async function loadExpiringSoon() {
+async function renderExpiringSoon(preloadedData) {
     const body   = document.getElementById('expiry-widget-body');
     const badges = document.getElementById('expiry-badge-counts');
     if (!body) return;
 
     try {
-        const { expiring, counts } = await API.analytics.expiringSoon();
+        const { expiring, counts } = preloadedData || await API.analytics.expiringSoon();
 
         // Badge counters
         if (badges) {

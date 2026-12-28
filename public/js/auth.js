@@ -9,14 +9,104 @@ document.addEventListener('DOMContentLoaded', () => {
     const registerTab = document.getElementById('register-tab');
     const loginForm   = document.getElementById('login-form');
     const registerForm = document.getElementById('register-form');
+    const forgotPanel  = document.getElementById('forgot-password-panel');
 
     loginTab?.addEventListener('click', () => {
         loginTab.classList.add('active'); registerTab.classList.remove('active');
         loginForm.style.display = 'block'; registerForm.style.display = 'none';
+        if (forgotPanel) forgotPanel.style.display = 'none';
     });
     registerTab?.addEventListener('click', () => {
         registerTab.classList.add('active'); loginTab.classList.remove('active');
         registerForm.style.display = 'block'; loginForm.style.display = 'none';
+        if (forgotPanel) forgotPanel.style.display = 'none';
+    });
+
+    // ── FORGOT PASSWORD FLOW ───────────────────────────────────────────────
+    const forgotLink     = document.getElementById('forgot-password-link');
+    const fpBackBtn      = document.getElementById('fp-back-btn');
+    const fpEmailInput   = document.getElementById('fp-email');
+    const fpSendOtpBtn   = document.getElementById('fp-send-otp-btn');
+    const fpStep2        = document.getElementById('fp-step-2');
+    const fpResetBtn     = document.getElementById('fp-reset-btn');
+    const fpEtherealWrap = document.getElementById('fp-ethereal-container');
+
+    forgotLink?.addEventListener('click', () => {
+        if (loginForm) loginForm.style.display = 'none';
+        if (registerForm) registerForm.style.display = 'none';
+        if (forgotPanel) forgotPanel.style.display = 'block';
+        const prefill = document.getElementById('login-email')?.value?.trim();
+        if (prefill && fpEmailInput && !fpEmailInput.value) fpEmailInput.value = prefill;
+    });
+
+    fpBackBtn?.addEventListener('click', () => {
+        if (forgotPanel) forgotPanel.style.display = 'none';
+        if (loginForm) loginForm.style.display = 'block';
+    });
+
+    fpSendOtpBtn?.addEventListener('click', async () => {
+        const email = fpEmailInput?.value.trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return showToast('Please enter a valid registered email.', 'error');
+        }
+        fpSendOtpBtn.disabled = true;
+        fpSendOtpBtn.textContent = 'Sending...';
+        try {
+            const resp = await API.auth.sendResetOtp({ email });
+            if (fpStep2) fpStep2.style.display = 'block';
+            if (fpEtherealWrap) fpEtherealWrap.innerHTML = '';
+            if (resp.testMode && resp.previewUrl) {
+                showToast(`🧪 Reset OTP sent to Ethereal test inbox.`, 'info');
+                if (fpEtherealWrap) {
+                    fpEtherealWrap.innerHTML = `
+                        <div style="background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.35);border-radius:10px;padding:0.85rem;margin-top:0.75rem;font-size:0.8rem;color:#cbd5e1;">
+                            <strong style="color:#a78bfa;display:block;margin-bottom:0.25rem;">🧪 Test Mode — Reset OTP Preview</strong>
+                            ${resp.smtpError ? `<div style="color:#fbbf24;font-size:0.75rem;margin-bottom:0.35rem;">⚠️ ${resp.smtpError}</div>` : ''}
+                            <a href="${resp.previewUrl}" target="_blank" rel="noopener" style="color:#60a5fa;word-break:break-all;text-decoration:underline;">${resp.previewUrl}</a>
+                        </div>
+                    `;
+                }
+            } else {
+                showToast(`✉️ Password reset OTP sent to ${email}!`, 'success');
+            }
+            fpSendOtpBtn.textContent = 'Resend';
+        } catch (err) {
+            showToast(err.message || 'Could not send reset OTP', 'error');
+            fpSendOtpBtn.textContent = 'Send OTP';
+        } finally {
+            fpSendOtpBtn.disabled = false;
+        }
+    });
+
+    fpResetBtn?.addEventListener('click', async () => {
+        const email = fpEmailInput?.value.trim();
+        const otp = document.getElementById('fp-otp')?.value.trim();
+        const newPassword = document.getElementById('fp-new-password')?.value || '';
+        const confirmPassword = document.getElementById('fp-confirm-password')?.value || '';
+
+        if (!email || !otp) return showToast('Enter your email and 6-digit OTP.', 'error');
+        if (newPassword.length < 6) return showToast('New password must be at least 6 characters.', 'error');
+        if (newPassword !== confirmPassword) return showToast('Passwords do not match.', 'error');
+
+        fpResetBtn.disabled = true;
+        fpResetBtn.textContent = 'Resetting...';
+        try {
+            await API.auth.resetPassword({ email, otp, newPassword });
+            showToast('✅ Password updated! Sign in with your new password.', 'success');
+            if (forgotPanel) forgotPanel.style.display = 'none';
+            if (loginForm) loginForm.style.display = 'block';
+            const loginEmailEl = document.getElementById('login-email');
+            const loginPwdEl = document.getElementById('login-password');
+            if (loginEmailEl) loginEmailEl.value = email;
+            if (loginPwdEl) loginPwdEl.value = '';
+            if (fpStep2) fpStep2.style.display = 'none';
+            if (fpEtherealWrap) fpEtherealWrap.innerHTML = '';
+        } catch (err) {
+            showToast(err.message || 'Password reset failed', 'error');
+        } finally {
+            fpResetBtn.disabled = false;
+            fpResetBtn.textContent = 'Reset Password';
+        }
     });
 
     // ── Role Toggle: show/hide Admin or Join fields ────────────────────────
@@ -181,7 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const cred    = await auth.signInWithEmailAndPassword(email, password);
             const idToken = await cred.user.getIdToken();
-            const data    = await API.auth.login({ idToken });
+            const data    = await API.auth.login({ idToken, password });
 
             localStorage.setItem('stocksense_token',       idToken);
             localStorage.setItem('stocksense_user',        JSON.stringify(data.user));
@@ -252,7 +342,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const idToken = await cred.user.getIdToken();
-            const payload = { idToken, name, email, role, ...rolePayload };
+            const payload = { idToken, name, email, password, role, ...rolePayload };
 
             const data = await API.auth.register(payload);
 

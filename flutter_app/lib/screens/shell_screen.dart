@@ -6,6 +6,7 @@ import 'home_screen.dart';
 import 'dashboard_screen.dart';
 import 'inventory_screen.dart';
 import 'sales_screen.dart';
+import 'billing_screen.dart';
 import 'analytics_reports_screen.dart';
 
 class ShellScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class _ShellScreenState extends State<ShellScreen> {
     DashboardScreen(),
     InventoryScreen(),
     SalesScreen(),
+    BillingScreen(),
     AnalyticsReportsScreen(),
   ];
 
@@ -31,6 +33,7 @@ class _ShellScreenState extends State<ShellScreen> {
     ('Dashboard', Icons.dashboard_rounded),
     ('Inventory', Icons.inventory_2_rounded),
     ('Log Sale', Icons.point_of_sale_rounded),
+    ('Billing', Icons.receipt_long_rounded),
     ('Insights', Icons.analytics_rounded),
   ];
 

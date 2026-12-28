@@ -5,6 +5,7 @@ const verifyToken = require('../middleware/verifyToken');
 const checkRole   = require('../middleware/checkRole');
 const { sendAlertsForBusiness } = require('../scheduler');
 const { logAuditEvent } = require('../utils/auditLog');
+const { invalidateBusinessCache } = require('../utils/bizCache');
 
 const categoriesList = [
   'Food & Beverage',
@@ -162,6 +163,7 @@ router.post('/', verifyToken, checkRole(['Admin']), async (req, res, next) => {
     }
 
     if (opCount > 0) await batchWriter.commit();
+    invalidateBusinessCache(businessId);
 
     await logAuditEvent(businessId, {
       action: 'DEMO_DATA_SEEDED',

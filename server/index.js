@@ -13,6 +13,7 @@ const noticesRoutes = require('./routes/notices');
 const reportsRoutes = require('./routes/reports');
 const notificationsRoutes = require('./routes/notifications');
 const auditLogsRoutes = require('./routes/auditLogs');
+const billsRoutes = require('./routes/bills');
 const { securityHeaders, createRateLimiter, buildCorsOptions } = require('./middleware/security');
 const { startAlertScheduler } = require('./scheduler');
 
@@ -38,9 +39,18 @@ app.use('/api/notices', noticesRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/audit-logs', auditLogsRoutes);
+app.use('/api/bills', billsRoutes);
 
-// Static files (assuming a React/Vue build will be in ../public)
-app.use(express.static(path.join(__dirname, '../public')));
+// Static files with cache-control tuning (long cache for icons, quick revalidation for app shell)
+app.use(express.static(path.join(__dirname, '../public'), {
+  setHeaders(res, filePath) {
+    if (/\.(png|svg|ico|webp)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    }
+  }
+}));
 
 // Catch-all for SPA
 app.get('*', (req, res) => {

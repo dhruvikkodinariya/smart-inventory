@@ -110,28 +110,33 @@ document.addEventListener('DOMContentLoaded', () => {
     let products = [];
     let activeCat = ''; // currently selected category tab
 
-    // ── Build category tabs from loaded data ──────────────────────────────
+    // ── Build category tabs from loaded data (delegated listener) ─────────
+    if (catTabsEl && !catTabsEl.dataset.bound) {
+        catTabsEl.dataset.bound = '1';
+        catTabsEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('.cat-tab');
+            if (!btn) return;
+            activeCat = btn.dataset.cat || '';
+            buildCategoryTabs(products);
+            renderTable();
+        });
+    }
+
     function buildCategoryTabs(items) {
         if (!catTabsEl) return;
         const cats = [...new Set(items.map(p => p.categoryName).filter(Boolean))].sort();
+        const counts = {};
+        for (const p of items) {
+            if (p.categoryName) counts[p.categoryName] = (counts[p.categoryName] || 0) + 1;
+        }
 
-        catTabsEl.innerHTML = `<button class="cat-tab ${activeCat === '' ? 'active' : ''}" data-cat="" style="${tabStyle(activeCat === '')}">🏪 All (${items.length})</button>`;
-
-        cats.forEach(cat => {
-            const count = items.filter(p => p.categoryName === cat).length;
+        let html = `<button class="cat-tab ${activeCat === '' ? 'active' : ''}" data-cat="" style="${tabStyle(activeCat === '')}">🏪 All (${items.length})</button>`;
+        for (const cat of cats) {
             const emoji = catEmoji[cat] || '📦';
             const isActive = activeCat === cat;
-            catTabsEl.innerHTML += `<button class="cat-tab ${isActive ? 'active' : ''}" data-cat="${cat}" style="${tabStyle(isActive)}">${emoji} ${cat} (${count})</button>`;
-        });
-
-        // Attach click handlers
-        catTabsEl.querySelectorAll('.cat-tab').forEach(btn => {
-            btn.addEventListener('click', () => {
-                activeCat = btn.dataset.cat;
-                buildCategoryTabs(products);
-                renderTable();
-            });
-        });
+            html += `<button class="cat-tab ${isActive ? 'active' : ''}" data-cat="${cat}" style="${tabStyle(isActive)}">${emoji} ${cat} (${counts[cat] || 0})</button>`;
+        }
+        catTabsEl.innerHTML = html;
     }
 
     function tabStyle(isActive) {
@@ -244,8 +249,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
     }
 
-    // ── Filter event listeners ─────────────────────────────────────────────
-    searchInput?.addEventListener('input', renderTable);
+    // ── Filter event listeners (debounced search for smooth typing) ───────
+    let _searchTimer = null;
+    searchInput?.addEventListener('input', () => {
+        clearTimeout(_searchTimer);
+        _searchTimer = setTimeout(renderTable, 140);
+    });
     statusFilter?.addEventListener('change', renderTable);
 
     // ── Add Product ────────────────────────────────────────────────────────

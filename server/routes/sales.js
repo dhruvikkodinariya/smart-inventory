@@ -5,6 +5,7 @@ const verifyToken = require('../middleware/verifyToken');
 const { assertValidDocId, parseNumber } = require('../utils/validators');
 const { convertMeasurement, normalizeUnit, roundQty, roundMoney } = require('../utils/measurements');
 const { buildAuditEntry } = require('../utils/auditLog');
+const { invalidateBusinessCache } = require('../utils/bizCache');
 
 const bizCol = (businessId, col) =>
   db.collection('businesses').doc(businessId).collection(col);
@@ -98,6 +99,8 @@ router.post('/', verifyToken, async (req, res, next) => {
         ip: req.ip,
       }));
     });
+
+    invalidateBusinessCache(businessId);
 
     res.json({
       message: 'Sale logged',

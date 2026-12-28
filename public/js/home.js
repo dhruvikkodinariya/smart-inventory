@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const quickLinksGrid = document.getElementById('quick-links-grid');
     const links = [
         { href: 'sales.html', icon: '🛒', label: 'Log Sale' },
+        { href: 'billing.html', icon: '🧾', label: 'Billing' },
         { href: 'home.html', icon: '🔍', label: 'Stock Check' },
     ];
     if (role === 'Admin' || role === 'Manager') {

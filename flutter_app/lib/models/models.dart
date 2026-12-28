@@ -251,3 +251,102 @@ class AuditLogEntry {
     );
   }
 }
+
+class BillLineItem {
+  final String productId;
+  final String productName;
+  final String categoryName;
+  final double quantitySold;
+  final String saleUnit;
+  final double deductedBaseQty;
+  final String baseUnit;
+  final double unitPrice;
+  final double lineTotal;
+
+  BillLineItem({
+    required this.productId,
+    required this.productName,
+    required this.categoryName,
+    required this.quantitySold,
+    required this.saleUnit,
+    required this.deductedBaseQty,
+    required this.baseUnit,
+    required this.unitPrice,
+    required this.lineTotal,
+  });
+
+  factory BillLineItem.fromJson(Map<String, dynamic> json) {
+    return BillLineItem(
+      productId: (json['productId'] ?? '').toString(),
+      productName: (json['productName'] ?? 'Product').toString(),
+      categoryName: (json['categoryName'] ?? '—').toString(),
+      quantitySold: (json['quantitySold'] as num?)?.toDouble() ?? 0,
+      saleUnit: (json['saleUnit'] ?? json['baseUnit'] ?? 'pcs').toString(),
+      deductedBaseQty: (json['deductedBaseQty'] as num?)?.toDouble() ?? 0,
+      baseUnit: (json['baseUnit'] ?? 'pcs').toString(),
+      unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
+      lineTotal: (json['lineTotal'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class BillRecord {
+  final String id;
+  final String invoiceNumber;
+  final String customerName;
+  final String customerPhone;
+  final String paymentMethod;
+  final String status;
+  final double subtotal;
+  final String discountType;
+  final double discountValue;
+  final double discountAmount;
+  final double taxPercent;
+  final double taxAmount;
+  final double grandTotal;
+  final List<BillLineItem> items;
+  final DateTime? createdAt;
+
+  BillRecord({
+    required this.id,
+    required this.invoiceNumber,
+    required this.customerName,
+    required this.customerPhone,
+    required this.paymentMethod,
+    required this.status,
+    required this.subtotal,
+    required this.discountType,
+    required this.discountValue,
+    required this.discountAmount,
+    required this.taxPercent,
+    required this.taxAmount,
+    required this.grandTotal,
+    required this.items,
+    this.createdAt,
+  });
+
+  bool get isVoid => status == 'void';
+
+  factory BillRecord.fromJson(Map<String, dynamic> json) {
+    final rawItems = (json['items'] as List?) ?? const [];
+    return BillRecord(
+      id: (json['id'] ?? '').toString(),
+      invoiceNumber: (json['invoiceNumber'] ?? 'INV').toString(),
+      customerName: (json['customerName'] ?? 'Walk-in Customer').toString(),
+      customerPhone: (json['customerPhone'] ?? '').toString(),
+      paymentMethod: (json['paymentMethod'] ?? 'Cash').toString(),
+      status: (json['status'] ?? 'paid').toString(),
+      subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0,
+      discountType: (json['discountType'] ?? 'flat').toString(),
+      discountValue: (json['discountValue'] as num?)?.toDouble() ?? 0,
+      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
+      taxPercent: (json['taxPercent'] as num?)?.toDouble() ?? 0,
+      taxAmount: (json['taxAmount'] as num?)?.toDouble() ?? 0,
+      grandTotal: (json['grandTotal'] as num?)?.toDouble() ?? 0,
+      items: rawItems
+          .map((e) => BillLineItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      createdAt: parseFirestoreDate(json['createdAt']),
+    );
+  }
+}

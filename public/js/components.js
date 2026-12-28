@@ -4,10 +4,24 @@
  * Business name is automatically read from localStorage.
  */
 
+// ── Non-blocking font preconnect + stylesheet (avoids Safari/Chrome CSSOM @import stall) ──
+if (!document.getElementById('ss-font-link')) {
+  const preconnect = document.createElement('link');
+  preconnect.rel = 'preconnect';
+  preconnect.href = 'https://fonts.gstatic.com';
+  preconnect.crossOrigin = 'anonymous';
+  document.head.appendChild(preconnect);
+
+  const fontLink = document.createElement('link');
+  fontLink.id = 'ss-font-link';
+  fontLink.rel = 'stylesheet';
+  fontLink.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
+  document.head.appendChild(fontLink);
+}
+
 // ── Add component styles ───────────────────────────────────────────────────
 const compStyles = document.createElement('style');
 compStyles.innerHTML = `
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
 /* ─── Site Header ──────────────────────────────────────────────────────── */
 #site-header {
@@ -608,6 +622,10 @@ function renderHeader() {
     ? `<img src="${photoURL}" alt="${escHtml(userName)}">`
     : initial;
 
+  const langSwitcher = (typeof StockSenseI18n !== 'undefined')
+    ? StockSenseI18n.buildSwitcherHtml('ss-lang-select')
+    : '';
+
   headerEl.innerHTML = `
     <div class="header-left">
       <button id="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" title="Menu">
@@ -624,6 +642,7 @@ function renderHeader() {
       ` : ''}
     </div>
     <div class="header-right">
+      ${langSwitcher}
       <span class="header-date">📅 ${today}</span>
       <div class="header-user-badge">
         <div class="header-avatar" id="profile-avatar-btn" title="View Profile">${smallAvatarInner}</div>
@@ -632,6 +651,12 @@ function renderHeader() {
       </div>
     </div>
   `;
+
+  document.getElementById('ss-lang-select')?.addEventListener('change', (e) => {
+    if (typeof StockSenseI18n !== 'undefined') {
+      StockSenseI18n.setLang(e.target.value);
+    }
+  });
 
   // ── Inject Profile Dropdown ──────────────────────────────────────────────
   let dropdown = document.getElementById('profile-dropdown');
@@ -1049,6 +1074,9 @@ document.addEventListener('DOMContentLoaded', () => {
   renderFooter();
   renderSidebarLogo();
   extendApi();
+  if (typeof StockSenseI18n !== 'undefined') {
+    StockSenseI18n.applyToDocument();
+  }
 });
 
 // Public refresh function (call after login to update with business name)
@@ -1056,5 +1084,8 @@ window.refreshBranding = function () {
   renderHeader();
   renderFooter();
   renderSidebarLogo();
+  if (typeof StockSenseI18n !== 'undefined') {
+    StockSenseI18n.applyToDocument();
+  }
 };
 

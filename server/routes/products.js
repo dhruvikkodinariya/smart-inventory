@@ -6,6 +6,7 @@ const checkRole   = require('../middleware/checkRole');
 const { assertValidDocId, sanitizeText, parseNumber, parseOptionalDate, sanitizeImageUrl } = require('../utils/validators');
 const { normalizeUnit, roundQty } = require('../utils/measurements');
 const { logAuditEvent } = require('../utils/auditLog');
+const { getCached, setCached, invalidateBusinessCache } = require('../utils/bizCache');
 
 router.use(verifyToken);
 
@@ -19,13 +20,17 @@ router.get('/', async (req, res, next) => {
     const { search, category } = req.query;
     const { businessId } = req.user;
 
-    let query = bizCol(businessId, 'inventory');
-    if (category) query = query.where('categoryName', '==', category);
+    let items = getCached(businessId, 'products:all');
+    if (!items) {
+      const snapshot = await bizCol(businessId, 'inventory').get();
+      items = [];
+      snapshot.forEach(doc => items.push({ id: doc.id, ...doc.data() }));
+      setCached(businessId, 'products:all', items, 20_000);
+    }
 
-    const snapshot = await query.get();
-    let items = [];
-    snapshot.forEach(doc => items.push({ id: doc.id, ...doc.data() }));
-
+    if (category) {
+      items = items.filter(i => i.categoryName === category);
+    }
     if (search) {
       const s = search.toLowerCase();
       items = items.filter(i => (i.productName || '').toLowerCase().includes(s));
@@ -97,6 +102,7 @@ router.post('/', checkRole(['Admin', 'Manager']), async (req, res, next) => {
     batch.set(bizCol(businessId, 'products').doc(newId),   productData);
     batch.set(bizCol(businessId, 'inventory').doc(newId),  inventoryData);
     await batch.commit();
+    invalidateBusinessCache(businessId);
 
     await logAuditEvent(businessId, {
       action: 'PRODUCT_CREATED',
@@ -170,6 +176,7 @@ router.put('/:id', checkRole(['Admin', 'Manager']), async (req, res, next) => {
     batch.update(prodRef, productUpdate);
     batch.update(invRef,  inventoryUpdate);
     await batch.commit();
+    invalidateBusinessCache(businessId);
 
     const auditDetails = { ...productUpdate };
     if (auditDetails.imageUrl) {
@@ -205,6 +212,7 @@ router.delete('/:id', checkRole(['Admin']), async (req, res, next) => {
     batch.delete(prodRef);
     batch.delete(bizCol(businessId, 'inventory').doc(id));
     await batch.commit();
+    invalidateBusinessCache(businessId);
 
     await logAuditEvent(businessId, {
       action: 'PRODUCT_DELETED',

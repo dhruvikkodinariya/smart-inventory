@@ -1,0 +1,1 @@
+This folder contains the built output assets for the worker "stocksense-smart-inventory" generated at 2026-12-28T13:23:06.400Z.

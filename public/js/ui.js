@@ -11,9 +11,10 @@ uiStyles.innerHTML = `
     gap: 10px;
 }
 .toast {
-    background: rgba(255,255,255,0.05);
-    backdrop-filter: blur(20px);
-    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.1);
     color: #f1f5f9;
     padding: 12px 24px;
     border-radius: 8px;
@@ -33,8 +34,9 @@ uiStyles.innerHTML = `
 .confirm-overlay {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(10, 14, 26, 0.8);
-    backdrop-filter: blur(5px);
+    background: rgba(10, 14, 26, 0.84);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     z-index: 10000;
     display: flex;
     align-items: center;

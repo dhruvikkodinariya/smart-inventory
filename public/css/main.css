@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
 :root {
     --bg-main: #0a0e1a;
     --card-bg: rgba(255, 255, 255, 0.05);
@@ -31,16 +29,19 @@ html {
 }
 
 body {
-    font-family: 'Inter', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Noto Sans Gujarati', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
     background-color: var(--bg-main);
     color: var(--text-primary);
     min-height: 100vh;
+    min-height: 100dvh;
     width: 100%;
     max-width: 100vw;
     display: flex;
     flex-direction: column;
     overflow-x: hidden;
+    overflow-x: clip;
     position: relative;
+    -webkit-font-smoothing: antialiased;
 }
 
 body::before {
@@ -65,19 +66,20 @@ body::after {
     max-width: 100vw;
 }
 
-/* Glass Card */
+/* Glass Card (Safari-optimized blur & GPU layer compositing) */
 .glass-card {
-    background: var(--card-bg);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(17, 24, 39, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--card-border);
     border-radius: var(--radius);
     padding: 1.5rem;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    transition: var(--transition);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
     min-width: 0;
     max-width: 100%;
     word-wrap: break-word;
+    transform: translateZ(0);
 }
 
 .glass-card:hover {
@@ -92,14 +94,17 @@ body::after {
     left: 0;
     width: var(--sidebar-width);
     height: calc(100vh - 56px);
-    background: rgba(10, 14, 26, 0.6);
-    backdrop-filter: blur(20px);
+    height: calc(100dvh - 56px);
+    background: rgba(10, 14, 26, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-right: 1px solid var(--card-border);
     display: flex;
     flex-direction: column;
     z-index: 100;
     overflow-y: auto;
-    transition: var(--transition);
+    -webkit-overflow-scrolling: touch;
+    transition: transform 0.25s ease;
 }
 
 .sidebar-logo {
@@ -243,10 +248,17 @@ body::after {
 .form-label { display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--text-secondary); }
 .form-control {
     width: 100%; padding: 0.75rem 1rem;
-    background: rgba(0,0,0,0.2);
+    min-height: 42px;
+    background: rgba(0,0,0,0.22);
     border: 1px solid var(--card-border);
     border-radius: 8px; color: var(--text-primary);
-    font-family: inherit; transition: var(--transition);
+    font-family: inherit;
+    font-size: 0.92rem;
+    -webkit-appearance: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+input[type="date"].form-control {
+    color-scheme: dark;
 }
 .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-glow); }
 .form-control::placeholder { color: #475569; }
@@ -308,9 +320,11 @@ select.form-control option:disabled {
 /* Modals */
 .modal-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(10,14,26,0.8); backdrop-filter: blur(5px);
+    background: rgba(10,14,26,0.84);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     z-index: 1000; display: none; align-items: center; justify-content: center;
-    opacity: 0; transition: opacity 0.3s ease;
+    opacity: 0; transition: opacity 0.25s ease;
 }
 .modal-overlay.show { opacity: 1; }
 .modal-container {
@@ -353,9 +367,10 @@ select.form-control option:disabled {
         transform: translateX(-100%);
         top: 56px;
         z-index: 150;
-        background: rgba(10, 14, 26, 0.97);
+        background: rgba(10, 14, 26, 0.98);
         width: min(280px, 85vw);
         height: calc(100vh - 56px);
+        height: calc(100dvh - 56px);
         -webkit-overflow-scrolling: touch;
     }
     .sidebar.open {
@@ -380,6 +395,12 @@ select.form-control option:disabled {
 }
 
 @media (max-width: 768px) {
+    /* Reduce heavy WebKit blur layers during touch scrolling on iOS/mobile Safari */
+    .glass-card {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: rgba(17, 24, 39, 0.9);
+    }
     .main-content {
         padding: 1rem;
     }

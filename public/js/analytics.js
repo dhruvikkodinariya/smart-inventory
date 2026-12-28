@@ -22,8 +22,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function loadData() {
         try {
-            const deadRes = await API.analytics.deadStock();
-            const lowRes  = await API.analytics.lowStock();
+            const [deadRes, lowRes] = await Promise.all([
+                API.analytics.deadStock(),
+                API.analytics.lowStock(),
+            ]);
 
             deadData = deadRes.deadStock || [];
             lowData  = lowRes.lowStock   || [];

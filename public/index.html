@@ -15,7 +15,8 @@
     <style>
         .auth-layout {
             display: flex;
-            height: 100vh;
+            min-height: 100vh;
+            min-height: 100dvh;
             width: 100%;
         }
         .auth-hero {
@@ -187,6 +188,14 @@
         <!-- ── Auth Form Panel ────────────────────────────────────────────── -->
         <div class="auth-form-container">
             <div class="glass-card auth-card">
+                <div style="display:flex;justify-content:flex-end;align-items:center;gap:0.45rem;margin-bottom:0.75rem;" data-no-i18n="1">
+                    <span style="font-size:0.75rem;color:var(--text-secondary);">🌐</span>
+                    <select id="ss-lang-select" class="ss-lang-select" aria-label="Language" style="background:rgba(255,255,255,0.06);border:1px solid rgba(99,102,241,0.32);color:#f1f5f9;border-radius:8px;padding:0.28rem 0.55rem;font-size:0.78rem;font-weight:600;cursor:pointer;outline:none;">
+                        <option value="en" style="background:#0f172a;color:#f1f5f9;">EN</option>
+                        <option value="hi" style="background:#0f172a;color:#f1f5f9;">हिन्दी</option>
+                        <option value="gu" style="background:#0f172a;color:#f1f5f9;">ગુજરાતી</option>
+                    </select>
+                </div>
                 <div class="auth-tabs">
                     <div class="auth-tab active" id="login-tab">Sign In</div>
                     <div class="auth-tab" id="register-tab">Register</div>
@@ -201,8 +210,11 @@
                         <input type="email" class="form-control" id="login-email" required placeholder="name@company.com">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Password</label>
-                        <div class="pwd-wrapper">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <label class="form-label" style="margin-bottom:0;">Password</label>
+                            <button type="button" id="forgot-password-link" style="background:none;border:none;color:var(--primary);font-size:0.78rem;font-weight:600;cursor:pointer;padding:0;">Forgot Password?</button>
+                        </div>
+                        <div class="pwd-wrapper" style="margin-top:0.5rem;">
                             <input type="password" class="form-control" id="login-password" required placeholder="••••••••">
                             <button type="button" class="toggle-password">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
@@ -211,6 +223,41 @@
                     </div>
                     <button type="submit" class="btn btn-primary" id="login-btn" style="width: 100%; margin-top: 1.25rem;">Sign In</button>
                 </form>
+
+                <!-- ── FORGOT PASSWORD PANEL ──────────────────────────────── -->
+                <div id="forgot-password-panel" style="display: none;">
+                    <div class="auth-card-title">Reset Password 🔐</div>
+                    <div class="auth-card-sub">Recover your account with a 6-digit email OTP</div>
+                    <div class="form-group">
+                        <label class="form-label">Registered Email</label>
+                        <div style="display:flex; gap:0.5rem;">
+                            <input type="email" class="form-control" id="fp-email" placeholder="name@company.com" style="flex:1;">
+                            <button type="button" class="btn btn-outline send-otp-btn" id="fp-send-otp-btn">Send OTP</button>
+                        </div>
+                    </div>
+                    <div id="fp-step-2" style="display:none;">
+                        <div class="form-group">
+                            <label class="form-label">6-Digit Reset OTP</label>
+                            <input type="text" class="form-control" id="fp-otp" maxlength="6" placeholder="● ● ● ● ● ●" autocomplete="one-time-code">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">New Password</label>
+                            <div class="pwd-wrapper">
+                                <input type="password" class="form-control" id="fp-new-password" placeholder="Min. 6 characters">
+                                <button type="button" class="toggle-password">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Confirm New Password</label>
+                            <input type="password" class="form-control" id="fp-confirm-password" placeholder="Re-enter password">
+                        </div>
+                        <button type="button" class="btn btn-primary" id="fp-reset-btn" style="width:100%;margin-top:0.5rem;">Reset Password</button>
+                    </div>
+                    <div id="fp-ethereal-container"></div>
+                    <button type="button" class="btn btn-outline" id="fp-back-btn" style="width:100%;margin-top:0.85rem;">← Back to Sign In</button>
+                </div>
 
                 <!-- ── REGISTER FORM ────────────────────────────────────────── -->
                 <form id="register-form" style="display: none;">
@@ -308,8 +355,14 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 
     <script src="js/firebase-client-config.js"></script>
+    <script src="js/i18n.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/api.js"></script>
     <script src="js/auth.js"></script>
+    <script>
+      document.getElementById('ss-lang-select')?.addEventListener('change', function (e) {
+        if (window.StockSenseI18n) window.StockSenseI18n.setLang(e.target.value);
+      });
+    </script>
 </body>
 </html>

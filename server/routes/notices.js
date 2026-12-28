@@ -4,11 +4,15 @@ const { db, Timestamp } = require('../firebase-admin');
 const verifyToken = require('../middleware/verifyToken');
 const { assertValidDocId, sanitizeText, parseNumber } = require('../utils/validators');
 const { logAuditEvent } = require('../utils/auditLog');
+const { getCached, setCached, invalidateCacheKey } = require('../utils/bizCache');
 
 // ── GET /api/notices — Get all active notices for the business ────────────
 router.get('/', verifyToken, async (req, res, next) => {
   try {
     const { businessId } = req.user;
+    const cached = getCached(businessId, 'notices:all');
+    if (cached) return res.json(cached);
+
     const now = Date.now();
 
     // NOTE: We do NOT use .orderBy() here to avoid requiring a composite
@@ -31,7 +35,9 @@ router.get('/', verifyToken, async (req, res, next) => {
         return bTime - aTime;
       });
 
-    return res.json({ notices });
+    const payload = { notices };
+    setCached(businessId, 'notices:all', payload, 20_000);
+    return res.json(payload);
   } catch (error) {
     console.error('[notices GET error]', error.message);
     next(error);
@@ -72,6 +78,7 @@ router.post('/', verifyToken, async (req, res, next) => {
     };
 
     const docRef = await db.collection('notices').add(noticeData);
+    invalidateCacheKey(businessId, 'notices:all');
 
     await logAuditEvent(businessId, {
       action: 'NOTICE_POSTED',
@@ -105,6 +112,7 @@ router.delete('/:id', verifyToken, async (req, res, next) => {
     if (noticeDoc.data().businessId !== businessId) return res.status(403).json({ error: 'Forbidden.' });
 
     await db.collection('notices').doc(noticeId).delete();
+    invalidateCacheKey(businessId, 'notices:all');
     await logAuditEvent(businessId, {
       action: 'NOTICE_DELETED',
       resourceType: 'notice',

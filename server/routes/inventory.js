@@ -6,6 +6,7 @@ const checkRole   = require('../middleware/checkRole');
 const { assertValidDocId, parseNumber } = require('../utils/validators');
 const { roundQty } = require('../utils/measurements');
 const { logAuditEvent } = require('../utils/auditLog');
+const { getCached, setCached, invalidateBusinessCache } = require('../utils/bizCache');
 
 const bizCol = (businessId, col) =>
   db.collection('businesses').doc(businessId).collection(col);
@@ -14,9 +15,13 @@ const bizCol = (businessId, col) =>
 router.get('/', verifyToken, async (req, res, next) => {
   try {
     const { businessId } = req.user;
+    const cached = getCached(businessId, 'inventory:all');
+    if (cached) return res.json(cached);
+
     const snapshot = await bizCol(businessId, 'inventory').orderBy('productName').get();
     const items = [];
     snapshot.forEach(doc => items.push({ id: doc.id, ...doc.data() }));
+    setCached(businessId, 'inventory:all', items, 20_000);
     res.json(items);
   } catch (error) { next(error); }
 });
@@ -51,6 +56,7 @@ router.put('/:id', verifyToken, checkRole(['Admin', 'Manager']), async (req, res
     if (update.reorderLevel !== undefined) {
       await bizCol(businessId, 'products').doc(id).update({ reorderLevel: update.reorderLevel, updatedAt: now }).catch(() => {});
     }
+    invalidateBusinessCache(businessId);
 
     await logAuditEvent(businessId, {
       action: 'INVENTORY_UPDATED',

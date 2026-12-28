@@ -14,6 +14,7 @@ const router  = express.Router();
 const { db, Timestamp } = require('../firebase-admin');
 const verifyToken = require('../middleware/verifyToken');
 const { sendStockAlertEmail } = require('../emailService');
+const { getCached, setCached, invalidateCacheKey } = require('../utils/bizCache');
 
 const bizCol = (businessId, col) =>
   db.collection('businesses').doc(businessId).collection(col);
@@ -189,6 +190,9 @@ function buildAlertSummary(alerts) {
 router.get('/', verifyToken, async (req, res, next) => {
   try {
     const { businessId } = req.user;
+    const cached = getCached(businessId, 'notifications:all');
+    if (cached) return res.json(cached);
+
     const alerts = await generateAlerts(businessId);
 
     // Fetch dismissed alert IDs from Firestore (manager can dismiss)
@@ -210,7 +214,9 @@ router.get('/', verifyToken, async (req, res, next) => {
       info:     active.filter(a => a.severity === 'info').length,
     };
 
-    res.json({ alerts: active, counts });
+    const payload = { alerts: active, counts };
+    setCached(businessId, 'notifications:all', payload, 15_000);
+    res.json(payload);
   } catch (error) {
     next(error);
   }
@@ -233,6 +239,7 @@ router.post('/dismiss/:alertId', verifyToken, async (req, res, next) => {
       dismissedAt: Timestamp.now(),
       expiresAt:   Timestamp.fromDate(expiresAt)
     });
+    invalidateCacheKey(businessId, 'notifications:all');
 
     res.json({ message: 'Notification dismissed until tomorrow.' });
   } catch (error) {
@@ -263,6 +270,7 @@ router.post('/dismiss-all', verifyToken, async (req, res, next) => {
     });
 
     await batch.commit();
+    invalidateCacheKey(businessId, 'notifications:all');
     res.json({ message: `All ${alerts.length} notifications dismissed until tomorrow.` });
   } catch (error) {
     next(error);

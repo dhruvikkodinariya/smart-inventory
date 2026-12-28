@@ -57,13 +57,71 @@ async function createEtherealTransporter() {
   });
 }
 
+async function sendViaHttpApi(mailOptions) {
+  const fromEmail = (process.env.EMAIL_FROM || process.env.SMTP_EMAIL || 'onboarding@resend.dev').trim();
+  const fromName = (process.env.SMTP_FROM_NAME || 'StockSense').trim();
+
+  if (process.env.RESEND_API_KEY) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromEmail}>`,
+        to: [mailOptions.to],
+        subject: mailOptions.subject,
+        html: mailOptions.html,
+        text: mailOptions.text,
+      }),
+    });
+    if (!res.ok) throw new Error(`Resend HTTP ${res.status}: ${await res.text()}`);
+    const data = await res.json();
+    return { messageId: data.id || 'resend' };
+  }
+
+  if (process.env.BREVO_API_KEY) {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY.trim(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: fromName, email: fromEmail },
+        to: [{ email: mailOptions.to }],
+        subject: mailOptions.subject,
+        htmlContent: mailOptions.html,
+        textContent: mailOptions.text,
+      }),
+    });
+    if (!res.ok) throw new Error(`Brevo HTTP ${res.status}: ${await res.text()}`);
+    const data = await res.json();
+    return { messageId: data.messageId || 'brevo' };
+  }
+
+  return null;
+}
+
 /**
- * Sends mail using Gmail SMTP if configured, with automatic Ethereal fallback
- * if Gmail credentials are missing or rejected (e.g., 535 BadCredentials).
+ * Sends mail using HTTP provider (Resend/Brevo) or Gmail/custom SMTP if configured,
+ * with automatic Ethereal fallback if credentials fail or Google blocks cloud IPs.
  */
 async function sendMailWithFallback(buildMailOptions) {
   let usingReal = isSmtpConfigured();
   let smtpError = null;
+
+  if (process.env.RESEND_API_KEY || process.env.BREVO_API_KEY) {
+    try {
+      const mailOptions = buildMailOptions(true);
+      const info = await sendViaHttpApi(mailOptions);
+      if (info) return { info, previewUrl: null, usingReal: true, smtpError: null };
+    } catch (httpErr) {
+      smtpError = `HTTP email provider failed: ${httpErr.message}`;
+      console.warn(`[Email] ⚠️ ${smtpError}`);
+    }
+  }
 
   if (usingReal) {
     try {
@@ -73,15 +131,18 @@ async function sendMailWithFallback(buildMailOptions) {
       return { info, previewUrl: null, usingReal: true, smtpError: null };
     } catch (err) {
       const msg = err.message || '';
-      const isAuthError = err.code === 'EAUTH' || /535|Invalid login|BadCredentials/i.test(msg);
+      const isWebLogin = /534|WebLoginRequired/i.test(msg);
+      const isAuthError = isWebLogin || err.code === 'EAUTH' || /535|Invalid login|BadCredentials/i.test(msg);
       const isLimitOrTempError =
         /550|554|421|454|sending limit|quota|rate|try again/i.test(msg) ||
         ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'ECONNREFUSED'].includes(err.code);
 
       if (!isAuthError && !isLimitOrTempError) throw err;
 
-      if (isAuthError) {
-        smtpError = 'SMTP login rejected (535 BadCredentials). Gmail sometimes blocks cloud server IPs or revoked App Passwords — consider Brevo/Resend SMTP or a fresh App Password.';
+      if (isWebLogin) {
+        smtpError = 'Google blocked automated SMTP login (534 WebLoginRequired). Sign in to Gmail in a browser, confirm "Yes, it was me" in Google Security Activity, or use Brevo/Resend API.';
+      } else if (isAuthError) {
+        smtpError = 'SMTP login rejected (535 BadCredentials). Gmail sometimes blocks cloud server IPs or revoked App Passwords — use Brevo/Resend API or a fresh App Password.';
       } else if (/550.*sending limit/i.test(msg)) {
         smtpError = 'Gmail daily sending limit exceeded (550 5.4.5). Real email is paused by Google for up to 24h — using Ethereal test inbox for now.';
       } else {
@@ -104,8 +165,16 @@ async function sendMailWithFallback(buildMailOptions) {
 /**
  * Sends a branded OTP verification email to the specified address.
  */
-async function sendOtpEmail(toEmail, otp, userName = 'User') {
+async function sendOtpEmail(toEmail, otp, userName = 'User', purpose = 'register') {
   const fromName = process.env.SMTP_FROM_NAME || 'StockSense';
+  const isReset = purpose === 'password_reset';
+  const headline = isReset ? 'Password Reset Request' : 'Verify Your Email';
+  const intro = isReset
+    ? `You requested a password reset for your <strong style="color:#a78bfa;">StockSense</strong> account. Enter the code below to set a new password.`
+    : `You're registering for <strong style="color:#a78bfa;">StockSense</strong>. Use the OTP below to verify your email address and complete your registration.`;
+  const subject = isReset
+    ? `${otp} — StockSense Password Reset Code`
+    : `${otp} — Your StockSense Verification Code`;
 
   const html = `
     <!DOCTYPE html>
@@ -135,14 +204,11 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
         <div class="card">
           <div class="header">
             <div class="logo-text">Stock<span>Sense</span></div>
-            <div style="color:#64748b;font-size:12px;margin-top:6px;">Smart Inventory Management</div>
+            <div style="color:#64748b;font-size:12px;margin-top:6px;">${headline}</div>
           </div>
           <div class="body">
             <div class="greeting">Hello, ${userName}! 👋</div>
-            <div class="description">
-              You're registering for <strong style="color:#a78bfa;">StockSense</strong>.
-              Use the OTP below to verify your email address and complete your registration.
-            </div>
+            <div class="description">${intro}</div>
             <div class="otp-box">
               <div class="otp-label">Your One-Time Password</div>
               <div class="otp-code">${otp}</div>
@@ -165,9 +231,9 @@ async function sendOtpEmail(toEmail, otp, userName = 'User') {
   const { info, previewUrl, usingReal, smtpError } = await sendMailWithFallback((real) => ({
     from: `"${fromName}" <${real ? (process.env.SMTP_EMAIL || '').trim() : 'stocksense@ethereal.example'}>`,
     to: toEmail,
-    subject: `${otp} — Your StockSense Verification Code`,
+    subject,
     html,
-    text: `Your StockSense OTP is: ${otp}\nThis code expires in 10 minutes. Do not share it with anyone.`,
+    text: `Your StockSense ${isReset ? 'Password Reset' : 'Verification'} OTP is: ${otp}\nThis code expires in 10 minutes. Do not share it with anyone.`,
   }));
 
   if (!usingReal) {

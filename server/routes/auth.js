@@ -6,6 +6,8 @@ const { sendOtpEmail } = require('../emailService');
 const { createRateLimiter } = require('../middleware/security');
 const { sanitizeText } = require('../utils/validators');
 const { logAuditEvent } = require('../utils/auditLog');
+const { hashPassword, sanitizeUserForClient } = require('../utils/passwordCrypto');
+const { invalidateCacheKey } = require('../utils/bizCache');
 
 const otpSendLimiter = createRateLimiter({
   windowMs: 15 * 60_000,
@@ -133,12 +135,13 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
 // ── POST /register ────────────────────────────────────────────────────────
 router.post('/register', authActionLimiter, async (req, res, next) => {
   try {
-    const { idToken, name, email, role, adminCode, businessName, joinCode } = req.body;
+    const { idToken, name, email, password, role, adminCode, businessName, joinCode } = req.body;
     const normalizedEmail = (email || '').trim().toLowerCase();
     if (!idToken || !name || !normalizedEmail) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     const cleanName = sanitizeText(name, 'Name', { maxLen: 80 });
+    const passwordHash = password ? await hashPassword(password) : null;
 
     // ── OTP Verification Check ─────────────────────────────────────────────
     const otpDoc = await db.collection('otpStore').doc(normalizedEmail).get();
@@ -186,6 +189,7 @@ router.post('/register', authActionLimiter, async (req, res, next) => {
         email: normalizedEmail,
         role: 'Admin',
         businessId,
+        ...(passwordHash ? { passwordHash, passwordUpdatedAt: now } : {}),
         createdAt: now
       };
 
@@ -207,7 +211,7 @@ router.post('/register', authActionLimiter, async (req, res, next) => {
 
       return res.json({
         message: 'Business created & Admin registered',
-        user: userData,
+        user: sanitizeUserForClient(userData),
         businessId,
         businessName: cleanBizName,
         joinCode: code   // ← Admin shares this with their Managers/Staff
@@ -241,6 +245,7 @@ router.post('/register', authActionLimiter, async (req, res, next) => {
         email: normalizedEmail,
         role,
         businessId,
+        ...(passwordHash ? { passwordHash, passwordUpdatedAt: now } : {}),
         createdAt: now
       };
 
@@ -259,7 +264,7 @@ router.post('/register', authActionLimiter, async (req, res, next) => {
 
       return res.json({
         message: `${role} registered & joined business`,
-        user: userData,
+        user: sanitizeUserForClient(userData),
         businessId,
         businessName: businessData.businessName
       });
@@ -272,10 +277,132 @@ router.post('/register', authActionLimiter, async (req, res, next) => {
   }
 });
 
+// ── POST /forgot-password/send-otp — Send reset OTP to registered email ───
+router.post('/forgot-password/send-otp', otpSendLimiter, async (req, res, next) => {
+  try {
+    const normalizedEmail = (req.body.email || '').trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    let fbUser;
+    try {
+      fbUser = await auth.getUserByEmail(normalizedEmail);
+    } catch (_) {
+      return res.status(404).json({ error: 'No account found with this email address.' });
+    }
+
+    const userDoc = await db.collection('users').doc(fbUser.uid).get();
+    if (userDoc.exists && userDoc.data()?.disabled === true) {
+      return res.status(403).json({ error: 'Account has been disabled by administrator.' });
+    }
+
+    const resetRef = db.collection('otpStore').doc(`reset:${normalizedEmail}`);
+    const existingOtp = await resetRef.get();
+    if (existingOtp.exists) {
+      const prev = existingOtp.data();
+      if (prev.lastSentAt && Date.now() - prev.lastSentAt < 30_000) {
+        const waitSec = Math.ceil((30_000 - (Date.now() - prev.lastSentAt)) / 1000);
+        return res.status(429).json({ error: `Please wait ${waitSec}s before requesting another OTP.` });
+      }
+    }
+
+    const otp = generateOtp();
+    const nowMs = Date.now();
+    await resetRef.set({
+      otp,
+      expiresAt: nowMs + 10 * 60 * 1000,
+      lastSentAt: nowMs,
+      attempts: 0,
+      purpose: 'password_reset',
+      email: normalizedEmail,
+      createdAt: Timestamp.now(),
+    });
+
+    const userName = userDoc.exists ? (userDoc.data()?.name || 'User') : (fbUser.displayName || 'User');
+    const result = await sendOtpEmail(normalizedEmail, otp, userName, 'password_reset');
+
+    return res.json({
+      message: result.usingReal
+        ? 'Password reset OTP sent to your email.'
+        : 'Real email failed — Reset OTP sent to Ethereal test inbox.',
+      previewUrl: result.previewUrl || null,
+      testMode: !result.usingReal,
+      smtpError: result.smtpError || null,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ── POST /forgot-password/reset — Verify OTP and update password + DB hash ─
+router.post('/forgot-password/reset', otpVerifyLimiter, async (req, res, next) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    if (!normalizedEmail || !otp || !newPassword) {
+      return res.status(400).json({ error: 'Email, OTP, and new password are required.' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
+    }
+
+    const resetRef = db.collection('otpStore').doc(`reset:${normalizedEmail}`);
+    const otpDoc = await resetRef.get();
+    if (!otpDoc.exists) {
+      return res.status(400).json({ error: 'No reset OTP found. Please request a new reset code.' });
+    }
+
+    const { otp: storedOtp, expiresAt, attempts = 0 } = otpDoc.data();
+    if (Date.now() > expiresAt) {
+      await resetRef.delete();
+      return res.status(400).json({ error: 'Reset OTP has expired. Please request a new one.' });
+    }
+    if (attempts >= 5) {
+      await resetRef.delete();
+      return res.status(429).json({ error: 'Too many invalid attempts. Please request a new OTP.' });
+    }
+    if (String(otp).trim() !== storedOtp) {
+      await resetRef.set({ attempts: attempts + 1 }, { merge: true });
+      const remaining = Math.max(0, 4 - attempts);
+      return res.status(400).json({ error: `Invalid OTP. ${remaining} attempt(s) remaining.` });
+    }
+
+    const fbUser = await auth.getUserByEmail(normalizedEmail);
+    const passwordHash = await hashPassword(newPassword);
+    const now = Timestamp.now();
+
+    // Update password in Firebase Auth and encrypted/salted hash in Firestore users doc
+    await auth.updateUser(fbUser.uid, { password: newPassword });
+    const userRef = db.collection('users').doc(fbUser.uid);
+    const userDoc = await userRef.get();
+    if (userDoc.exists) {
+      await userRef.set({ passwordHash, passwordUpdatedAt: now }, { merge: true });
+      invalidateCacheKey('__auth__', fbUser.uid);
+      const u = userDoc.data();
+      if (u.businessId) {
+        await logAuditEvent(u.businessId, {
+          action: 'PASSWORD_RESET',
+          resourceType: 'user',
+          resourceId: fbUser.uid,
+          actor: { uid: fbUser.uid, email: normalizedEmail, name: u.name || '', role: u.role || 'Manager' },
+          details: { method: 'email_otp' },
+          ip: req.ip,
+        });
+      }
+    }
+
+    await resetRef.delete().catch(() => {});
+    return res.json({ message: 'Password reset successfully! You can now sign in with your new password.' });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // ── POST /login ───────────────────────────────────────────────────────────
 router.post('/login', authActionLimiter, async (req, res, next) => {
   try {
-    const { idToken } = req.body;
+    const { idToken, password } = req.body;
     if (!idToken) return res.status(400).json({ error: 'Missing idToken' });
 
     const decodedToken = await auth.verifyIdToken(idToken);
@@ -290,6 +417,10 @@ router.post('/login', authActionLimiter, async (req, res, next) => {
     if (userData.disabled === true) {
       return res.status(403).json({ error: 'Account has been disabled by administrator.' });
     }
+    if (!userData.passwordHash && typeof password === 'string' && password.length >= 6) {
+      const passwordHash = await hashPassword(password);
+      await db.collection('users').doc(uid).set({ passwordHash, passwordUpdatedAt: Timestamp.now() }, { merge: true });
+    }
     const businessId = userData.businessId;
 
     // Fetch business info
@@ -298,7 +429,7 @@ router.post('/login', authActionLimiter, async (req, res, next) => {
 
     return res.json({
       message: 'Login successful',
-      user: userData,
+      user: sanitizeUserForClient(userData),
       businessId,
       businessName: bizData.businessName || '',
       joinCode: userData.role === 'Admin' ? bizData.joinCode : undefined
@@ -340,10 +471,11 @@ router.put('/profile', async (req, res, next) => {
     }
 
     await db.collection('users').doc(uid).update(updates);
+    invalidateCacheKey('__auth__', uid);
 
     // Return updated user data
     const userDoc = await db.collection('users').doc(uid).get();
-    res.json({ message: 'Profile updated', user: userDoc.data() });
+    res.json({ message: 'Profile updated', user: sanitizeUserForClient(userDoc.data()) });
   } catch (error) {
     next(error);
   }

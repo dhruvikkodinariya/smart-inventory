@@ -2,9 +2,116 @@ const express = require('express');
 const router = express.Router();
 const { db, Timestamp } = require('../firebase-admin');
 const verifyToken = require('../middleware/verifyToken');
+const { getCached, setCached } = require('../utils/bizCache');
 
 const bizCol = (businessId, col) =>
   db.collection('businesses').doc(businessId).collection(col);
+
+function tsToMs(ts, fallback = Date.now()) {
+  if (!ts) return fallback;
+  if (ts._seconds !== undefined) return ts._seconds * 1000;
+  if (ts.seconds !== undefined) return ts.seconds * 1000;
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+// GET /overview — single-pass combined dashboard payload (1 Firestore read instead of 5)
+router.get('/overview', verifyToken, async (req, res, next) => {
+  try {
+    const { businessId } = req.user;
+    const cached = getCached(businessId, 'analytics:overview');
+    if (cached) return res.json(cached);
+
+    const nowMs = Date.now();
+    const in90days = nowMs + 90 * 86400000;
+    const sixMonthsAgo = Timestamp.fromMillis(nowMs - 180 * 86400000);
+
+    const [invSnap, salesSnap] = await Promise.all([
+      bizCol(businessId, 'inventory').get(),
+      bizCol(businessId, 'sales').where('transactionDate', '>=', sixMonthsAgo).get(),
+    ]);
+
+    let totalProducts = 0;
+    let totalInventoryValue = 0;
+    let capitalLockedInDeadStock = 0;
+    let lowStockCount = 0;
+    const deadStock = [];
+    const expiring = [];
+    const catMap = {};
+
+    invSnap.forEach(doc => {
+      const item = { id: doc.id, ...doc.data() };
+      const stock = Number(item.currentStock) || 0;
+      const unitPrice = Number(item.unitPrice) || 0;
+      const costPrice = Number(item.costPrice) || 0;
+      const reorderLevel = Number(item.reorderLevel) || 0;
+      const cat = item.categoryName || 'Uncategorized';
+      catMap[cat] = (catMap[cat] || 0) + stock * unitPrice;
+
+      if (stock > 0) {
+        totalProducts++;
+        totalInventoryValue += stock * unitPrice;
+
+        const lastSaleMs = tsToMs(item.lastSaleAt, nowMs);
+        const daysInactive = Math.floor((nowMs - lastSaleMs) / 86400000);
+        if (daysInactive > 90) {
+          const capitalLocked = stock * costPrice;
+          capitalLockedInDeadStock += capitalLocked;
+          deadStock.push({ ...item, daysInactive, capitalLocked });
+        }
+        if (stock <= reorderLevel) lowStockCount++;
+      }
+
+      if (item.expiryDate) {
+        const expiryMs = tsToMs(item.expiryDate, NaN);
+        if (!Number.isNaN(expiryMs) && expiryMs <= in90days) {
+          const daysLeft = Math.ceil((expiryMs - nowMs) / 86400000);
+          const urgency = daysLeft <= 0 ? 'expired' : daysLeft <= 7 ? 'critical' : daysLeft <= 30 ? 'warning' : 'soon';
+          expiring.push({ ...item, expiryMs, daysLeft, urgency });
+        }
+      }
+    });
+
+    deadStock.sort((a, b) => b.daysInactive - a.daysInactive);
+    expiring.sort((a, b) => a.expiryMs - b.expiryMs);
+
+    const monthMap = {};
+    salesSnap.forEach(doc => {
+      const sale = doc.data();
+      const date = new Date(tsToMs(sale.transactionDate, nowMs));
+      const key = date.toLocaleString('en-US', { month: 'short', year: '2-digit' });
+      if (!monthMap[key]) monthMap[key] = { total: 0, qty: 0 };
+      monthMap[key].total += sale.totalAmount || 0;
+      monthMap[key].qty += sale.baseQuantityDeducted ?? sale.quantitySold ?? 0;
+    });
+
+    const categories = Object.keys(catMap);
+    const months = Object.keys(monthMap);
+
+    const payload = {
+      summary: { totalProducts, totalInventoryValue, capitalLockedInDeadStock, lowStockCount },
+      deadStock: { deadStock: deadStock.slice(0, 10), totalCapitalLocked: capitalLockedInDeadStock, totalItems: deadStock.length },
+      salesTrend: {
+        months,
+        totals: months.map(m => Math.round(monthMap[m].total)),
+        quantities: months.map(m => monthMap[m].qty),
+      },
+      byCategory: { categories, values: categories.map(c => Math.round(catMap[c])) },
+      expiringSoon: {
+        expiring,
+        counts: {
+          expired: expiring.filter(i => i.urgency === 'expired').length,
+          critical: expiring.filter(i => i.urgency === 'critical').length,
+          warning: expiring.filter(i => i.urgency === 'warning').length,
+          soon: expiring.filter(i => i.urgency === 'soon').length,
+        },
+      },
+    };
+
+    setCached(businessId, 'analytics:overview', payload, 15_000);
+    res.json(payload);
+  } catch (error) { next(error); }
+});
 
 // GET /dead-stock — items with stock > 0 and no sale in 90+ days
 router.get('/dead-stock', verifyToken, async (req, res, next) => {

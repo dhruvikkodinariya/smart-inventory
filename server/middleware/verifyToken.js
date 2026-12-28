@@ -1,4 +1,5 @@
 const { auth, db, Timestamp } = require('../firebase-admin');
+const { getCached, setCached } = require('../utils/bizCache');
 
 // ── Generate a join code from a name prefix ───────────────────────────────
 function generateJoinCode(prefix) {
@@ -17,6 +18,13 @@ const verifyToken = async (req, res, next) => {
     const token = authHeader.split(' ')[1];
     const decodedToken = await auth.verifyIdToken(token);
     const uid = decodedToken.uid;
+
+    // Cache resolved user profile briefly (45s) to avoid redundant Firestore reads per API call
+    let cachedUser = getCached('__auth__', uid);
+    if (cachedUser) {
+      req.user = cachedUser;
+      return next();
+    }
 
     // Get user doc from Firestore
     const userDoc = await db.collection('users').doc(uid).get();
@@ -61,6 +69,7 @@ const verifyToken = async (req, res, next) => {
       name:       userData.name       || '',
       businessId: userData.businessId
     };
+    setCached('__auth__', uid, req.user, 45_000);
 
     next();
   } catch (error) {

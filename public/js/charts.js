@@ -1,17 +1,30 @@
+const _ssCharts = {};
+function renderManagedChart(selector, options) {
+    const el = document.querySelector(selector);
+    if (!el || typeof ApexCharts === 'undefined') return;
+    if (_ssCharts[selector]) {
+        try { _ssCharts[selector].destroy(); } catch (_) {}
+    }
+    const inst = new ApexCharts(el, options);
+    _ssCharts[selector] = inst;
+    inst.render();
+}
+
 window.initDeadStockChart = function(data) {
-    if(!document.getElementById('dead-stock-chart') || !data || data.length === 0) return;
+    if(typeof ApexCharts === 'undefined' || !document.getElementById('dead-stock-chart') || !Array.isArray(data) || data.length === 0) return;
     
     const options = {
         series: [{
             name: 'Capital Locked (₹)',
-            data: data.map(d => d.capitalLocked)
+            data: data.map(d => Number(d?.capitalLocked) || 0)
         }],
         chart: {
             type: 'bar',
             height: 300,
             background: 'transparent',
             toolbar: { show: false },
-            redrawOnParentResize: true
+            redrawOnParentResize: true,
+            animations: { enabled: true, speed: 450 }
         },
         theme: { mode: 'dark' },
         plotOptions: {
@@ -57,23 +70,24 @@ window.initDeadStockChart = function(data) {
             }
         }]
     };
-    new ApexCharts(document.querySelector("#dead-stock-chart"), options).render();
+    renderManagedChart("#dead-stock-chart", options);
 }
 
 window.initSalesTrendChart = function(data) {
-    if(!document.getElementById('sales-trend-chart') || !data || !data.months) return;
+    if(typeof ApexCharts === 'undefined' || !document.getElementById('sales-trend-chart') || !data || !Array.isArray(data.months)) return;
 
     const options = {
         series: [{
             name: 'Total Sales',
-            data: data.totals
+            data: (data.totals || []).map(v => Number(v) || 0)
         }],
         chart: {
             type: 'area',
             height: 350,
             background: 'transparent',
             toolbar: { show: false },
-            redrawOnParentResize: true
+            redrawOnParentResize: true,
+            animations: { enabled: true, speed: 450 }
         },
         theme: { mode: 'dark' },
         colors: ['#6366f1'],
@@ -119,22 +133,23 @@ window.initSalesTrendChart = function(data) {
             }
         }]
     };
-    new ApexCharts(document.querySelector("#sales-trend-chart"), options).render();
+    renderManagedChart("#sales-trend-chart", options);
 }
 
 window.initCategoryChart = function(data) {
-    if(!document.getElementById('category-chart') || !data || !data.categories) return;
+    if(typeof ApexCharts === 'undefined' || !document.getElementById('category-chart') || !data || !Array.isArray(data.categories) || data.categories.length === 0) return;
 
     const isMobile = window.innerWidth < 640;
 
     const options = {
-        series: data.values,
+        series: (data.values || []).map(v => Number(v) || 0),
         labels: data.categories,
         chart: {
             type: 'donut',
             height: isMobile ? 320 : 300,
             background: 'transparent',
-            redrawOnParentResize: true
+            redrawOnParentResize: true,
+            animations: { enabled: true, speed: 450 }
         },
         theme: { mode: 'dark' },
         colors: ['#6366f1','#10b981','#f59e0b','#ef4444','#3b82f6','#8b5cf6'],
@@ -156,5 +171,5 @@ window.initCategoryChart = function(data) {
             }
         }]
     };
-    new ApexCharts(document.querySelector("#category-chart"), options).render();
+    renderManagedChart("#category-chart", options);
 }

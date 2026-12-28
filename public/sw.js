@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stocksense-shell-v4';
+const CACHE_NAME = 'stocksense-shell-v10';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const SHELL_ASSETS = [
   '/dashboard.html',
   '/inventory.html',
   '/sales.html',
+  '/billing.html',
   '/analytics.html',
   '/reports.html',
   '/notices.html',
@@ -17,6 +18,7 @@ const SHELL_ASSETS = [
   '/css/dashboard.css',
   '/css/tables.css',
   '/js/firebase-client-config.js',
+  '/js/i18n.js',
   '/js/components.js',
   '/js/ui.js',
   '/js/measurements.js',
@@ -27,6 +29,7 @@ const SHELL_ASSETS = [
   '/js/dashboard.js',
   '/js/inventory.js',
   '/js/sales.js',
+  '/js/billing.js',
   '/js/analytics.js',
   '/js/reports.js'
 ];
@@ -59,7 +62,7 @@ self.addEventListener('fetch', (event) => {
   // Only cache same-origin static assets; network-first so updates land quickly
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.status === 200) {
             const copy = response.clone();
