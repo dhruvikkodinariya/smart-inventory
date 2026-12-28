@@ -4,26 +4,33 @@ const nodemailer = require('nodemailer');
  * Checks if real SMTP credentials are configured in .env
  */
 function isSmtpConfigured() {
-  const email = (process.env.SMTP_EMAIL || '').trim();
+  const user = (process.env.SMTP_USER || process.env.SMTP_EMAIL || '').trim();
   const pass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
   return (
-    email.length > 0 &&
-    email !== 'your_gmail@gmail.com' &&
+    user.length > 0 &&
+    user !== 'your_gmail@gmail.com' &&
     pass.length > 0 &&
     pass !== 'your_gmail_app_password_here'
   );
 }
 
 /**
- * Creates a Gmail transporter using real SMTP credentials from .env
+ * Creates a transporter using custom SMTP_HOST (e.g. Brevo/Resend) or Gmail SMTP.
  */
-function createGmailTransporter() {
+function createSmtpTransporter() {
+  const host = (process.env.SMTP_HOST || '').trim();
+  const user = (process.env.SMTP_USER || process.env.SMTP_EMAIL || '').trim();
+  const pass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
+
+  if (host) {
+    const port = Number(process.env.SMTP_PORT) || 587;
+    const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+    return nodemailer.createTransport({ host, port, secure, auth: { user, pass } });
+  }
+
   return nodemailer.createTransport({
     service: 'gmail',
-    auth: {
-      user: (process.env.SMTP_EMAIL || '').trim(),
-      pass: (process.env.SMTP_PASSWORD || '').replace(/\s+/g, ''), // Gmail App Password (spaces stripped)
-    },
+    auth: { user, pass },
   });
 }
 
@@ -60,15 +67,27 @@ async function sendMailWithFallback(buildMailOptions) {
 
   if (usingReal) {
     try {
-      const transporter = createGmailTransporter();
+      const transporter = createSmtpTransporter();
       const mailOptions = buildMailOptions(true);
       const info = await transporter.sendMail(mailOptions);
       return { info, previewUrl: null, usingReal: true, smtpError: null };
     } catch (err) {
-      const isAuthError = err.code === 'EAUTH' || /535|Invalid login|BadCredentials/i.test(err.message || '');
-      if (!isAuthError) throw err;
-      smtpError = 'Gmail SMTP rejected SMTP_EMAIL / SMTP_PASSWORD (535 BadCredentials). Generate a new Gmail App Password and update .env / Netlify env vars.';
-      console.warn(`[Email] ⚠️ ${smtpError} Falling back to Ethereal test mode...`);
+      const msg = err.message || '';
+      const isAuthError = err.code === 'EAUTH' || /535|Invalid login|BadCredentials/i.test(msg);
+      const isLimitOrTempError =
+        /550|554|421|454|sending limit|quota|rate|try again/i.test(msg) ||
+        ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'ECONNREFUSED'].includes(err.code);
+
+      if (!isAuthError && !isLimitOrTempError) throw err;
+
+      if (isAuthError) {
+        smtpError = 'SMTP login rejected (535 BadCredentials). Gmail sometimes blocks cloud server IPs or revoked App Passwords — consider Brevo/Resend SMTP or a fresh App Password.';
+      } else if (/550.*sending limit/i.test(msg)) {
+        smtpError = 'Gmail daily sending limit exceeded (550 5.4.5). Real email is paused by Google for up to 24h — using Ethereal test inbox for now.';
+      } else {
+        smtpError = `SMTP delivery failed (${err.code || err.responseCode || 'error'}). Falling back to Ethereal test inbox.`;
+      }
+      console.warn(`[Email] ⚠️ ${smtpError} (${msg})`);
       usingReal = false;
     }
   } else {

@@ -102,5 +102,8 @@ const API = {
     sendEmail:   ()        => apiFetch('/api/notifications/send-email',          { method: 'POST' }),
     dismiss:     (alertId) => apiFetch(`/api/notifications/dismiss/${alertId}`,  { method: 'POST' }),
     dismissAll:  ()        => apiFetch('/api/notifications/dismiss-all',         { method: 'POST' })
+  },
+  auditLogs: {
+    getAll:      (limit = 50) => apiFetch(`/api/audit-logs?limit=${encodeURIComponent(limit)}`)
   }
 };

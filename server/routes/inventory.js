@@ -3,6 +3,9 @@ const router  = express.Router();
 const { db, Timestamp } = require('../firebase-admin');
 const verifyToken = require('../middleware/verifyToken');
 const checkRole   = require('../middleware/checkRole');
+const { assertValidDocId, parseNumber } = require('../utils/validators');
+const { roundQty } = require('../utils/measurements');
+const { logAuditEvent } = require('../utils/auditLog');
 
 const bizCol = (businessId, col) =>
   db.collection('businesses').doc(businessId).collection(col);
@@ -21,19 +24,46 @@ router.get('/', verifyToken, async (req, res, next) => {
 // PUT /:id — update stock / reorder level
 router.put('/:id', verifyToken, checkRole(['Admin', 'Manager']), async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const id = assertValidDocId(req.params.id, 'inventory ID');
     const { currentStock, reorderLevel } = req.body;
     const { businessId } = req.user;
     const now = Timestamp.now();
 
-    const update = { updatedAt: now };
-    if (currentStock !== undefined) update.currentStock  = Number(currentStock);
-    if (reorderLevel !== undefined) update.reorderLevel  = Number(reorderLevel);
-
-    await bizCol(businessId, 'inventory').doc(id).update(update);
-    if (reorderLevel !== undefined) {
-      await bizCol(businessId, 'products').doc(id).update({ reorderLevel: Number(reorderLevel), updatedAt: now });
+    const invRef = bizCol(businessId, 'inventory').doc(id);
+    const invDoc = await invRef.get();
+    if (!invDoc.exists) {
+      return res.status(404).json({ error: 'Inventory item not found' });
     }
+
+    const update = { updatedAt: now };
+    if (currentStock !== undefined) {
+      update.currentStock = roundQty(parseNumber(currentStock, 'Current stock', { min: 0 }), 3);
+    }
+    if (reorderLevel !== undefined) {
+      update.reorderLevel = roundQty(parseNumber(reorderLevel, 'Reorder level', { min: 0 }), 3);
+    }
+
+    if (Object.keys(update).length === 1) {
+      return res.status(400).json({ error: 'No valid fields provided for update' });
+    }
+
+    await invRef.update(update);
+    if (update.reorderLevel !== undefined) {
+      await bizCol(businessId, 'products').doc(id).update({ reorderLevel: update.reorderLevel, updatedAt: now }).catch(() => {});
+    }
+
+    await logAuditEvent(businessId, {
+      action: 'INVENTORY_UPDATED',
+      resourceType: 'inventory',
+      resourceId: id,
+      actor: req.user,
+      details: {
+        productName: invDoc.data()?.productName || '',
+        previousStock: invDoc.data()?.currentStock,
+        ...update,
+      },
+      ip: req.ip,
+    });
 
     res.json({ message: 'Inventory updated' });
   } catch (error) { next(error); }

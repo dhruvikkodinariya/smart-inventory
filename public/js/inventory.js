@@ -33,6 +33,80 @@ document.addEventListener('DOMContentLoaded', () => {
             categories.map(c => `<option value="${c}">${catEmoji[c] || '📦'} ${c}</option>`).join('');
     });
 
+    // Populate measurement unit dropdowns in modals
+    const unitDefs = window.StockMeasurements?.UNIT_DEFS || { pcs: { label: 'Pieces (pcs)' } };
+    document.querySelectorAll('.unit-select').forEach(select => {
+        select.innerHTML = Object.entries(unitDefs)
+            .map(([val, def]) => `<option value="${val}">${def.label}</option>`)
+            .join('');
+    });
+
+    function syncUnitLabels(prefix, unit) {
+        const u = unit || 'pcs';
+        const up = document.getElementById(`${prefix}-unitPrice-label`);
+        const cp = document.getElementById(`${prefix}-costPrice-label`);
+        const st = document.getElementById(`${prefix}-stock-label`);
+        const rl = document.getElementById(`${prefix}-reorder-label`);
+        if (up) up.textContent = `Selling Price (₹ per ${u})`;
+        if (cp) cp.textContent = `Cost Price (₹ per ${u})`;
+        if (st) st.textContent = `Initial Stock (${u})`;
+        if (rl) rl.textContent = `Reorder Level (${u})`;
+    }
+
+    function setupImagePicker(prefix) {
+        const fileEl    = document.getElementById(`${prefix}-image-file`);
+        const urlEl     = document.getElementById(`${prefix}-image-url-input`);
+        const hiddenEl  = document.getElementById(`${prefix}-image-url`);
+        const previewEl = document.getElementById(`${prefix}-image-preview`);
+        const clearBtn  = document.getElementById(`${prefix}-image-clear`);
+
+        const setPreview = (src) => {
+            if (hiddenEl) hiddenEl.value = src || '';
+            if (urlEl && (!src || src.startsWith('https://'))) urlEl.value = src || '';
+            if (clearBtn) clearBtn.style.display = src ? 'inline-flex' : 'none';
+            if (previewEl) {
+                if (src && window.StockMeasurements?.isSafeImageSrc(src)) {
+                    previewEl.innerHTML = `<img src="${window.StockMeasurements.escHtml(src)}" alt="Preview" style="width:100%;height:100%;object-fit:cover;">`;
+                } else {
+                    previewEl.innerHTML = '🖼️';
+                }
+            }
+        };
+
+        fileEl?.addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                const compressed = await window.StockMeasurements.compressProductImage(file);
+                if (urlEl) urlEl.value = '';
+                setPreview(compressed);
+                showToast('📷 Product photo attached!');
+            } catch (err) {
+                showToast(err.message || 'Could not process image', 'error');
+            }
+        });
+
+        urlEl?.addEventListener('input', () => {
+            const val = urlEl.value.trim();
+            if (!val) { setPreview(''); return; }
+            if (/^https:\/\//i.test(val)) setPreview(val);
+        });
+
+        clearBtn?.addEventListener('click', () => {
+            if (fileEl) fileEl.value = '';
+            if (urlEl) urlEl.value = '';
+            setPreview('');
+        });
+
+        return setPreview;
+    }
+
+    const setAddImagePreview  = setupImagePicker('add');
+    const setEditImagePreview = setupImagePicker('edit');
+
+    document.getElementById('add-unit')?.addEventListener('change', (e) => syncUnitLabels('add', e.target.value));
+    document.getElementById('edit-unit')?.addEventListener('change', (e) => syncUnitLabels('edit', e.target.value));
+
     let products = [];
     let activeCat = ''; // currently selected category tab
 
@@ -135,16 +209,29 @@ document.addEventListener('DOMContentLoaded', () => {
                      </svg>
                    </button>` : '';
 
+            const unit = window.StockMeasurements?.normalizeUnit(p.unit, 'pcs') || 'pcs';
+            const stockQty = window.StockMeasurements?.roundQty(p.currentStock ?? 0, 3) ?? (p.currentStock ?? 0);
+            const reorderQty = window.StockMeasurements?.roundQty(p.reorderLevel ?? 0, 3) ?? (p.reorderLevel ?? 0);
+            const thumb = window.StockMeasurements?.renderProductThumb(p.imageUrl, emoji, 38) || '';
+            const safeName = window.StockMeasurements?.escHtml(p.productName || '') || '';
+
             return `
             <tr>
                 <td style="color:var(--text-secondary)">${i + 1}</td>
-                <td><strong>${p.productName || ''}</strong>${status === 'Dead Stock' ? ' <span class="badge badge-info" style="font-size:0.65em;">Clearance</span>' : ''}</td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:0.65rem;">
+                        ${thumb}
+                        <div>
+                            <strong>${safeName}</strong>${status === 'Dead Stock' ? ' <span class="badge badge-info" style="font-size:0.65em;">Clearance</span>' : ''}
+                        </div>
+                    </div>
+                </td>
                 <td>${emoji} ${p.categoryName || '—'}</td>
-                <td><strong style="color:${p.currentStock <= p.reorderLevel ? 'var(--warning)' : 'var(--success)'}">${p.currentStock}</strong></td>
-                <td style="color:var(--text-secondary)">${p.reorderLevel}</td>
+                <td><strong style="color:${p.currentStock <= p.reorderLevel ? 'var(--warning)' : 'var(--success)'}">${stockQty} ${unit}</strong></td>
+                <td style="color:var(--text-secondary)">${reorderQty} ${unit}</td>
                 <td style="color:var(--text-secondary)">${formatDate(p.expiryDate)}</td>
-                <td>${formatCurrency(p.unitPrice)}</td>
-                <td style="color:var(--text-secondary)">${formatCurrency(p.costPrice)}</td>
+                <td>${formatCurrency(p.unitPrice)} <span style="font-size:0.75em;color:var(--text-secondary)">/${unit}</span></td>
+                <td style="color:var(--text-secondary)">${formatCurrency(p.costPrice)} <span style="font-size:0.75em;">/${unit}</span></td>
                 <td><span class="badge ${badgeClass}">${status}</span></td>
                 <td class="table-actions">
                     ${restockBtn}
@@ -164,6 +251,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Add Product ────────────────────────────────────────────────────────
     addBtn?.addEventListener('click', () => {
         document.getElementById('add-product-form').reset();
+        setAddImagePreview('');
+        const unitSel = document.getElementById('add-unit');
+        if (unitSel) unitSel.value = 'pcs';
+        syncUnitLabels('add', 'pcs');
         // Pre-select current category tab
         const catSelect = document.querySelector('#add-product-form .category-select');
         if (catSelect && activeCat) catSelect.value = activeCat;
@@ -175,6 +266,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const formData = new FormData(e.target);
         const data     = Object.fromEntries(formData.entries());
         data.categoryName  = data.category;
+        data.unit          = data.unit || 'pcs';
+        data.imageUrl      = document.getElementById('add-image-url')?.value || '';
         data.unitPrice     = Number(data.unitPrice);
         data.costPrice     = Number(data.costPrice);
         data.reorderLevel  = Number(data.reorderLevel);
@@ -196,6 +289,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const formData = new FormData(e.target);
         const data     = Object.fromEntries(formData.entries());
         data.categoryName = data.category;
+        data.unit         = data.unit || 'pcs';
+        data.imageUrl     = document.getElementById('edit-image-url')?.value || '';
         data.unitPrice    = Number(data.unitPrice);
         data.costPrice    = Number(data.costPrice);
         data.reorderLevel = Number(data.reorderLevel);
@@ -213,21 +308,27 @@ document.addEventListener('DOMContentLoaded', () => {
     window.restockProduct = (id) => {
         const p = products.find(x => x.id === id);
         if (!p) return;
+        const u = window.StockMeasurements?.normalizeUnit(p.unit, 'pcs') || 'pcs';
         document.getElementById('restock-product-id').value = p.id;
         document.getElementById('restock-product-name').textContent = p.productName || '';
-        document.getElementById('restock-current-stock').textContent = p.currentStock;
+        document.getElementById('restock-current-stock').textContent = `${p.currentStock} ${u}`;
         document.getElementById('restock-qty').value = '';
+        document.getElementById('restock-qty').dataset.unit = u;
         document.getElementById('restock-new-total').textContent = '—';
         showModal('restock-modal');
     };
 
     // Live preview: current + entered qty
     document.getElementById('restock-qty')?.addEventListener('input', () => {
-        const currentStockEl = document.getElementById('restock-current-stock');
-        const current = Number(currentStockEl?.textContent || 0);
-        const qty     = Number(document.getElementById('restock-qty').value || 0);
+        const qtyInput = document.getElementById('restock-qty');
+        const id = document.getElementById('restock-product-id')?.value;
+        const p = products.find(x => x.id === id);
+        const current = Number(p?.currentStock || 0);
+        const u = qtyInput?.dataset.unit || 'pcs';
+        const qty = Number(qtyInput?.value || 0);
+        const total = window.StockMeasurements?.roundQty(current + qty, 3) ?? (current + qty);
         document.getElementById('restock-new-total').textContent =
-            qty > 0 ? `${current + qty} units` : '—';
+            qty > 0 ? `${total} ${u}` : '—';
     });
 
     // Restock form submit
@@ -237,15 +338,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const p   = products.find(x => x.id === id);
         if (!p) return;
         const qty = Number(document.getElementById('restock-qty').value);
-        if (!qty || qty < 1) { showToast('Please enter a valid quantity', 'error'); return; }
+        if (!qty || qty <= 0) { showToast('Please enter a valid quantity', 'error'); return; }
 
-        const newStock = p.currentStock + qty;
+        const u = window.StockMeasurements?.normalizeUnit(p.unit, 'pcs') || 'pcs';
+        const newStock = window.StockMeasurements?.roundQty(p.currentStock + qty, 3) ?? (p.currentStock + qty);
         const btn = document.getElementById('restock-submit-btn');
         btn.disabled = true;
         btn.textContent = 'Saving…';
         try {
             await API.inventory.update(id, { currentStock: newStock });
-            showToast(`✅ Restocked! ${p.productName} is now at ${newStock} units.`);
+            showToast(`✅ Restocked! ${p.productName} is now at ${newStock} ${u}.`);
             hideModal('restock-modal');
             await loadProducts();
         } catch (err) {
@@ -259,9 +361,13 @@ document.addEventListener('DOMContentLoaded', () => {
     window.editProduct = (id) => {
         const p = products.find(x => x.id === id);
         if (!p) return;
+        const u = window.StockMeasurements?.normalizeUnit(p.unit, 'pcs') || 'pcs';
         document.getElementById('edit-product-id').value    = p.id;
         document.getElementById('edit-name').value          = p.productName || '';
         document.getElementById('edit-category').value      = p.categoryName || '';
+        document.getElementById('edit-unit').value          = u;
+        syncUnitLabels('edit', u);
+        setEditImagePreview(p.imageUrl || '');
         document.getElementById('edit-unitPrice').value     = p.unitPrice;
         document.getElementById('edit-costPrice').value     = p.costPrice;
         document.getElementById('edit-reorderLevel').value  = p.reorderLevel;

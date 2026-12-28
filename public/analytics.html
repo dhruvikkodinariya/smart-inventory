@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Analytics — StockSense</title>
     <meta name="description" content="StockSense Analytics — Dead stock reports, low stock alerts, and inventory insights.">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/tables.css">
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -152,6 +158,32 @@
                 </table>
             </div>
         </div>
+
+        <section id="audit-log-section" style="display: none; margin-top: 2rem;">
+            <header class="page-header mt-4">
+                <div>
+                    <h2 class="page-title" style="font-size: 1.5rem;">🔒 Database Audit Log</h2>
+                    <p class="page-subtitle">Immutable activity trail for Admin security review.</p>
+                </div>
+                <button class="btn btn-outline" id="btn-refresh-audit">Refresh Logs</button>
+            </header>
+            <div class="glass-card">
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Actor</th>
+                                <th>Role</th>
+                                <th>Action</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-log-table"><!-- JS populated --></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </main>
 
     <!-- Dynamic Footer -->

@@ -101,5 +101,49 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    function escHtml(str) {
+        const d = document.createElement('div');
+        d.textContent = str == null ? '' : String(str);
+        return d.innerHTML;
+    }
+
+    async function loadAuditLogs() {
+        const section = document.getElementById('audit-log-section');
+        const tbody = document.getElementById('audit-log-table');
+        if (!section || !tbody) return;
+
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('stocksense_user') || 'null'); } catch (_) {}
+        if (!user || user.role !== 'Admin') return;
+
+        section.style.display = 'block';
+        try {
+            const { logs = [] } = await API.auditLogs.getAll(40);
+            if (logs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center empty-state">No audit events recorded yet.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = logs.map(l => {
+                const sec = l.createdAt?._seconds || l.createdAt?.seconds;
+                const timeStr = sec ? new Date(sec * 1000).toLocaleString('en-IN') : '—';
+                const detailsText = l.details ? Object.entries(l.details).slice(0, 4).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—';
+                return `
+                    <tr>
+                        <td>${escHtml(timeStr)}</td>
+                        <td>${escHtml(l.actorName || l.actorEmail || l.actorUid)}</td>
+                        <td><span class="badge badge-info">${escHtml(l.actorRole)}</span></td>
+                        <td><span class="badge badge-warning">${escHtml(l.action)}</span></td>
+                        <td style="font-size:0.8rem;color:var(--text-secondary);">${escHtml(detailsText)}</td>
+                    </tr>
+                `;
+            }).join('');
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center empty-state">${escHtml(err.message)}</td></tr>`;
+        }
+    }
+
+    document.getElementById('btn-refresh-audit')?.addEventListener('click', loadAuditLogs);
+
     loadData();
+    loadAuditLogs();
 });

@@ -5,7 +5,40 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "dev": "nodemon server/index.js"
+    "dev": "nodemon server/index.js",
+    "desktop": "electron desktop/main.js",
+    "desktop:local": "electron desktop/main.js --local",
+    "desktop:build": "electron-builder"
+  },
+  "build": {
+    "appId": "com.stocksense.inventory",
+    "productName": "StockSense",
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "files": [
+      "desktop/**/*",
+      "public/icons/icon-512.png"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "public/icons/icon-512.png"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "public/icons/icon-512.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "public/icons/icon-512.png"
+    }
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -16,6 +49,8 @@
     "serverless-http": "^4.0.0"
   },
   "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "nodemon": "^3.0.3"
   }
 }

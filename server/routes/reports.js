@@ -78,7 +78,8 @@ router.get('/sales', verifyToken, async (req, res, next) => {
           transactions: 0,
         };
       }
-      productMap[key].totalQty      += s.quantitySold || 0;
+      productMap[key].totalQty      += s.baseQuantityDeducted ?? s.quantitySold ?? 0;
+      productMap[key].unit          =  productMap[key].unit || s.baseUnit || s.saleUnit || 'pcs';
       productMap[key].totalRevenue  += s.totalAmount  || 0;
       productMap[key].transactions  += 1;
     });
@@ -88,7 +89,7 @@ router.get('/sales', verifyToken, async (req, res, next) => {
 
     // ── Totals ─────────────────────────────────────────────────────────────
     const totalRevenue      = sales.reduce((s, x) => s + (x.totalAmount  || 0), 0);
-    const totalUnitsSold    = sales.reduce((s, x) => s + (x.quantitySold || 0), 0);
+    const totalUnitsSold    = Math.round(sales.reduce((s, x) => s + (x.baseQuantityDeducted ?? x.quantitySold ?? 0), 0) * 1000) / 1000;
     const totalTransactions = sales.length;
 
     // ── Daily breakdown ────────────────────────────────────────────────────

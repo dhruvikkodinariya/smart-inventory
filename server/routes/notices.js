@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { db, Timestamp } = require('../firebase-admin');
 const verifyToken = require('../middleware/verifyToken');
+const { assertValidDocId, sanitizeText, parseNumber } = require('../utils/validators');
+const { logAuditEvent } = require('../utils/auditLog');
 
 // ── GET /api/notices — Get all active notices for the business ────────────
 router.get('/', verifyToken, async (req, res, next) => {
@@ -45,22 +47,22 @@ router.post('/', verifyToken, async (req, res, next) => {
     }
 
     const { title, body, pinned = false, expiryDays } = req.body;
-    if (!title || !body) {
-      return res.status(400).json({ error: 'Title and body are required.' });
-    }
+    const cleanTitle = sanitizeText(title, 'Title', { maxLen: 120 });
+    const cleanBody  = sanitizeText(body, 'Body', { maxLen: 1500 });
 
     const now = Timestamp.now();
     let expiresAt = null;
-    if (expiryDays && parseInt(expiryDays) > 0) {
+    if (expiryDays !== undefined && expiryDays !== null && expiryDays !== '') {
+      const days = parseNumber(expiryDays, 'Expiry days', { min: 1, max: 365, integer: true });
       const expDate = new Date();
-      expDate.setDate(expDate.getDate() + parseInt(expiryDays));
+      expDate.setDate(expDate.getDate() + days);
       expiresAt = Timestamp.fromDate(expDate);
     }
 
     const noticeData = {
       businessId,
-      title: title.trim(),
-      body: body.trim(),
+      title: cleanTitle,
+      body: cleanBody,
       pinned: Boolean(pinned),
       postedBy: name || 'Admin',
       postedByRole: role,
@@ -70,6 +72,15 @@ router.post('/', verifyToken, async (req, res, next) => {
     };
 
     const docRef = await db.collection('notices').add(noticeData);
+
+    await logAuditEvent(businessId, {
+      action: 'NOTICE_POSTED',
+      resourceType: 'notice',
+      resourceId: docRef.id,
+      actor: req.user,
+      details: { title: cleanTitle, pinned: Boolean(pinned) },
+      ip: req.ip,
+    });
 
     return res.json({
       message: 'Notice posted successfully',
@@ -88,11 +99,20 @@ router.delete('/:id', verifyToken, async (req, res, next) => {
       return res.status(403).json({ error: 'Only Admin or Manager can delete notices.' });
     }
 
-    const noticeDoc = await db.collection('notices').doc(req.params.id).get();
+    const noticeId = assertValidDocId(req.params.id, 'notice ID');
+    const noticeDoc = await db.collection('notices').doc(noticeId).get();
     if (!noticeDoc.exists) return res.status(404).json({ error: 'Notice not found.' });
     if (noticeDoc.data().businessId !== businessId) return res.status(403).json({ error: 'Forbidden.' });
 
-    await db.collection('notices').doc(req.params.id).delete();
+    await db.collection('notices').doc(noticeId).delete();
+    await logAuditEvent(businessId, {
+      action: 'NOTICE_DELETED',
+      resourceType: 'notice',
+      resourceId: noticeId,
+      actor: req.user,
+      details: { title: noticeDoc.data()?.title || '' },
+      ip: req.ip,
+    });
     return res.json({ message: 'Notice deleted.' });
   } catch (error) {
     next(error);

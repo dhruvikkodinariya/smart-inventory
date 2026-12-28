@@ -12,14 +12,20 @@ const seedRoutes = require('./routes/seed');
 const noticesRoutes = require('./routes/notices');
 const reportsRoutes = require('./routes/reports');
 const notificationsRoutes = require('./routes/notifications');
+const auditLogsRoutes = require('./routes/auditLogs');
+const { securityHeaders, createRateLimiter, buildCorsOptions } = require('./middleware/security');
 const { startAlertScheduler } = require('./scheduler');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+app.disable('x-powered-by');
+
 // Middleware
-app.use(cors());
+app.use(securityHeaders);
+app.use(cors(buildCorsOptions()));
 app.use(express.json({ limit: '5mb' }));
+app.use('/api', createRateLimiter({ windowMs: 60_000, max: 180, keyPrefix: 'api' }));
 
 // API Routes
 app.use('/api/auth', authRoutes);
@@ -31,6 +37,7 @@ app.use('/api/seed', seedRoutes);
 app.use('/api/notices', noticesRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/audit-logs', auditLogsRoutes);
 
 // Static files (assuming a React/Vue build will be in ../public)
 app.use(express.static(path.join(__dirname, '../public')));
@@ -42,8 +49,9 @@ app.get('*', (req, res) => {
 
 // Global Error Handler
 app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: err.message || 'Internal Server Error' });
+  const status = err.status || (err.message?.startsWith('CORS policy:') ? 403 : 500);
+  if (status >= 500) console.error(err.stack);
+  res.status(status).json({ error: err.message || 'Internal Server Error' });
 });
 
 if (require.main === module) {

@@ -101,7 +101,7 @@ async function generateAlerts(businessId) {
         severity:    'warning',
         icon:        '⚠️',
         title:       `Low Stock Alert`,
-        message:     `${name} has only ${item.currentStock} unit(s) left (reorder level: ${item.reorderLevel}). Time to reorder.`,
+        message:     `${name} has only ${item.currentStock} ${item.unit || 'unit(s)'} left (reorder level: ${item.reorderLevel} ${item.unit || 'unit(s)'}). Time to reorder.`,
         productId:   doc.id,
         productName: name,
         category:    item.categoryName || '—',

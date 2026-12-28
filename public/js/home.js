@@ -110,17 +110,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         lookupResults.innerHTML = matches.map(p => {
             const stock = p.currentStock ?? p.stock ?? 0;
+            const unit  = p.unit || 'pcs';
             const status = p.status || (stock <= 0 ? 'Dead Stock' : stock <= (p.reorderLevel || 5) ? 'Low Stock' : 'In Stock');
             const stockColor = status === 'In Stock' ? 'var(--success)' : status === 'Low Stock' ? 'var(--warning)' : 'var(--danger)';
             const badge = status === 'In Stock' ? 'badge-success' : status === 'Low Stock' ? 'badge-warning' : 'badge-danger';
+            const thumb = window.StockMeasurements?.renderProductThumb(p.imageUrl, '📦', 34) || '';
             return `
                 <div class="lookup-item">
-                    <div>
-                        <div class="lookup-item-name">${escHtml(p.productName || p.name || '—')}</div>
-                        <div class="lookup-item-cat">${escHtml(p.categoryName || p.category || '—')}</div>
+                    <div style="display:flex;align-items:center;gap:0.65rem;">
+                        ${thumb}
+                        <div>
+                            <div class="lookup-item-name">${escHtml(p.productName || p.name || '—')}</div>
+                            <div class="lookup-item-cat">${escHtml(p.categoryName || p.category || '—')}</div>
+                        </div>
                     </div>
                     <div style="text-align:right">
-                        <div class="lookup-item-stock" style="color:${stockColor}">${stock}</div>
+                        <div class="lookup-item-stock" style="color:${stockColor}">${stock} ${escHtml(unit)}</div>
                         <span class="badge ${badge}" style="font-size:0.65rem;">${status}</span>
                     </div>
                 </div>

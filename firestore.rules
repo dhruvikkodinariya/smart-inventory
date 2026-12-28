@@ -1,0 +1,18 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // StockSense Security Policy:
+    // All database reads and writes MUST go through the verified StockSense
+    // Express/Serverless backend (Firebase Admin SDK), which enforces:
+    //   1. Verified Firebase ID Tokens
+    //   2. Tenant isolation (users can only access their own businessId)
+    //   3. Role-based access control (Admin vs Manager)
+    //   4. Schema validation, non-negative bounds, and immutable audit logs
+    //
+    // Direct client-side SDK/REST access to Firestore is blocked completely.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

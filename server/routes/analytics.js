@@ -1,5 +1,5 @@
 const express = require('express');
-const router  = express.Router();
+const router = express.Router();
 const { db, Timestamp } = require('../firebase-admin');
 const verifyToken = require('../middleware/verifyToken');
 
@@ -75,7 +75,7 @@ router.get('/summary', verifyToken, async (req, res, next) => {
     const cutoffMs = Date.now() - 90 * 24 * 60 * 60 * 1000;
 
     let totalProducts = 0, totalInventoryValue = 0,
-        capitalLockedInDeadStock = 0, lowStockCount = 0;
+      capitalLockedInDeadStock = 0, lowStockCount = 0;
 
     snapshot.forEach(doc => {
       const item = doc.data();
@@ -113,12 +113,12 @@ router.get('/sales-trend', verifyToken, async (req, res, next) => {
         : new Date();
       const key = date.toLocaleString('default', { month: 'short', year: '2-digit' });
       if (!monthMap[key]) monthMap[key] = { total: 0, qty: 0 };
-      monthMap[key].total += sale.totalAmount  || 0;
-      monthMap[key].qty   += sale.quantitySold || 0;
+      monthMap[key].total += sale.totalAmount || 0;
+      monthMap[key].qty += sale.baseQuantityDeducted ?? sale.quantitySold ?? 0;
     });
 
-    const months     = Object.keys(monthMap);
-    const totals     = months.map(m => Math.round(monthMap[m].total));
+    const months = Object.keys(monthMap);
+    const totals = months.map(m => Math.round(monthMap[m].total));
     const quantities = months.map(m => monthMap[m].qty);
 
     res.json({ months, totals, quantities });
@@ -134,13 +134,13 @@ router.get('/by-category', verifyToken, async (req, res, next) => {
 
     snapshot.forEach(doc => {
       const item = doc.data();
-      const cat  = item.categoryName || 'Uncategorized';
+      const cat = item.categoryName || 'Uncategorized';
       if (!catMap[cat]) catMap[cat] = 0;
       catMap[cat] += (item.currentStock || 0) * (item.unitPrice || 0);
     });
 
     const categories = Object.keys(catMap);
-    const values     = categories.map(c => Math.round(catMap[c]));
+    const values = categories.map(c => Math.round(catMap[c]));
 
     res.json({ categories, values });
   } catch (error) { next(error); }
@@ -150,8 +150,8 @@ router.get('/by-category', verifyToken, async (req, res, next) => {
 router.get('/expiring-soon', verifyToken, async (req, res, next) => {
   try {
     const { businessId } = req.user;
-    const nowMs     = Date.now();
-    const in90days  = nowMs + 90 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const in90days = nowMs + 90 * 24 * 60 * 60 * 1000;
 
     const snapshot = await bizCol(businessId, 'inventory').get();
     const expiring = [];
@@ -172,8 +172,8 @@ router.get('/expiring-soon', verifyToken, async (req, res, next) => {
       const daysLeft = Math.ceil((expiryMs - nowMs) / (1000 * 60 * 60 * 24));
 
       let urgency = 'soon';               // 31–90 days
-      if (daysLeft <= 0)  urgency = 'expired';
-      else if (daysLeft <= 7)  urgency = 'critical';
+      if (daysLeft <= 0) urgency = 'expired';
+      else if (daysLeft <= 7) urgency = 'critical';
       else if (daysLeft <= 30) urgency = 'warning';
 
       expiring.push({ ...item, expiryMs, daysLeft, urgency });
@@ -184,10 +184,10 @@ router.get('/expiring-soon', verifyToken, async (req, res, next) => {
     res.json({
       expiring,
       counts: {
-        expired:  expiring.filter(i => i.urgency === 'expired').length,
+        expired: expiring.filter(i => i.urgency === 'expired').length,
         critical: expiring.filter(i => i.urgency === 'critical').length,
-        warning:  expiring.filter(i => i.urgency === 'warning').length,
-        soon:     expiring.filter(i => i.urgency === 'soon').length,
+        warning: expiring.filter(i => i.urgency === 'warning').length,
+        soon: expiring.filter(i => i.urgency === 'soon').length,
       }
     });
   } catch (error) { next(error); }

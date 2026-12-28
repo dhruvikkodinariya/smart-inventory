@@ -218,23 +218,41 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!name) { showToast('Please enter your full name.', 'error'); submitBtn.disabled = false; submitBtn.textContent = 'Create Account'; return; }
         if (password.length < 6) { showToast('Password must be at least 6 characters.', 'error'); submitBtn.disabled = false; submitBtn.textContent = 'Create Account'; return; }
 
+        let newlyCreatedUser = null;
         try {
-            const cred    = await auth.createUserWithEmailAndPassword(email, password);
-            const idToken = await cred.user.getIdToken();
-
-            let payload = { idToken, name, email, role };
-
+            // Validate role-specific fields BEFORE creating the Firebase Auth user
+            let rolePayload = {};
             if (role === 'Admin') {
                 const businessName = document.getElementById('reg-business-name').value.trim();
                 const adminCode    = document.getElementById('reg-admin-code').value.trim();
                 if (!businessName) throw new Error('Please enter your Business Name.');
                 if (!adminCode)    throw new Error('Please enter the Admin Secret Code.');
-                payload = { ...payload, businessName, adminCode };
+                rolePayload = { businessName, adminCode };
             } else {
                 const joinCode = document.getElementById('reg-join-code').value.trim().toUpperCase();
                 if (!joinCode) throw new Error('Please enter the Business Join Code from your Admin.');
-                payload = { ...payload, joinCode };
+                rolePayload = { joinCode };
             }
+
+            let cred;
+            try {
+                cred = await auth.createUserWithEmailAndPassword(email, password);
+                newlyCreatedUser = cred.user;
+            } catch (fbErr) {
+                if (fbErr.code === 'auth/email-already-in-use') {
+                    // Recover accounts left in limbo from an earlier failed registration step
+                    try {
+                        cred = await auth.signInWithEmailAndPassword(email, password);
+                    } catch (signInErr) {
+                        throw new Error('This email already has a Firebase account. Use the same password to finish setup, or Sign In instead.');
+                    }
+                } else {
+                    throw fbErr;
+                }
+            }
+
+            const idToken = await cred.user.getIdToken();
+            const payload = { idToken, name, email, role, ...rolePayload };
 
             const data = await API.auth.register(payload);
 
@@ -256,6 +274,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             window.location.href = 'dashboard.html';
         } catch (err) {
+            // If backend registration failed right after creating a brand-new Auth user, roll it back cleanly
+            if (newlyCreatedUser) {
+                try { await newlyCreatedUser.delete(); } catch (_) {}
+            }
             showToast(err.message || 'Registration failed', 'error');
             submitBtn.disabled = false; submitBtn.textContent = 'Create Account';
         }

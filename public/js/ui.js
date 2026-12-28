@@ -228,5 +228,56 @@ document.addEventListener('DOMContentLoaded', () => {
             if (modal) hideModal(modal.id);
         });
     });
+
+    // Register Service Worker for PWA installability (Phones, Laptops, PCs)
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('/sw.js').catch((err) => {
+            console.warn('SW registration skipped:', err.message);
+        });
+    }
+});
+
+// Handle PWA install prompt (Android Chrome, Desktop Edge/Chrome)
+let _deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    _deferredInstallPrompt = e;
+
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    if (isStandalone || sessionStorage.getItem('stocksense_install_dismissed')) return;
+
+    if (document.getElementById('pwa-install-btn')) return;
+    const btn = document.createElement('button');
+    btn.id = 'pwa-install-btn';
+    btn.type = 'button';
+    btn.textContent = '📲 Install App';
+    btn.style.cssText = `
+        position: fixed;
+        bottom: 18px;
+        right: 18px;
+        z-index: 9500;
+        background: linear-gradient(135deg, #4f46e5, #8b5cf6);
+        color: #fff;
+        border: 1px solid rgba(255,255,255,0.2);
+        border-radius: 999px;
+        padding: 0.6rem 1.1rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 10px 25px rgba(79,70,229,0.45);
+    `;
+    btn.addEventListener('click', async () => {
+        if (!_deferredInstallPrompt) return;
+        _deferredInstallPrompt.prompt();
+        const choice = await _deferredInstallPrompt.userChoice;
+        _deferredInstallPrompt = null;
+        btn.remove();
+        if (choice?.outcome === 'accepted') {
+            showToast('StockSense installed! Launch it from your home screen or desktop.');
+        } else {
+            sessionStorage.setItem('stocksense_install_dismissed', '1');
+        }
+    });
+    document.body.appendChild(btn);
 });
 

@@ -1,3 +1,6 @@
 node_modules/
 .env
 .netlify/
+dist-desktop/
+flutter_app/build/
+flutter_app/.dart_tool/

@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Inventory — StockSense</title>
     <meta name="description" content="StockSense Inventory Management — Add, edit, and track products and stock levels.">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/tables.css">
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -144,31 +150,54 @@
             <form id="add-product-form">
                 <div class="modal-body">
                     <div class="form-group">
-                        <label class="form-label">Product Name</label>
-                        <input type="text" class="form-control" name="name" required>
+                        <label class="form-label">Product Picture (Optional)</label>
+                        <div style="display:flex;align-items:center;gap:0.85rem;flex-wrap:wrap;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:0.75rem;">
+                            <div id="add-image-preview" style="width:54px;height:54px;border-radius:10px;background:rgba(99,102,241,0.12);border:1px dashed rgba(99,102,241,0.35);display:flex;align-items:center;justify-content:center;font-size:1.4rem;overflow:hidden;flex-shrink:0;">🖼️</div>
+                            <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:0.45rem;">
+                                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                                    <label class="btn btn-outline" style="padding:0.35rem 0.75rem;font-size:0.78rem;cursor:pointer;margin:0;">
+                                        📷 Upload / Camera
+                                        <input type="file" id="add-image-file" accept="image/*" style="display:none;">
+                                    </label>
+                                    <button type="button" id="add-image-clear" class="btn btn-outline" style="padding:0.35rem 0.65rem;font-size:0.78rem;display:none;">Remove</button>
+                                </div>
+                                <input type="url" class="form-control" id="add-image-url-input" placeholder="Or paste https:// image URL..." style="padding:0.4rem 0.65rem;font-size:0.8rem;">
+                            </div>
+                        </div>
+                        <input type="hidden" name="imageUrl" id="add-image-url">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Category</label>
-                        <select class="form-control category-select" name="category" required></select>
+                        <label class="form-label">Product Name</label>
+                        <input type="text" class="form-control" name="name" required placeholder="e.g. Sugar (20kg Loose Bag)">
                     </div>
                     <div style="display:flex; gap:1rem;">
                         <div class="form-group" style="flex:1;">
-                            <label class="form-label">Unit Price (₹)</label>
+                            <label class="form-label">Category</label>
+                            <select class="form-control category-select" name="category" required></select>
+                        </div>
+                        <div class="form-group" style="flex:1;">
+                            <label class="form-label">Measurement Unit</label>
+                            <select class="form-control unit-select" id="add-unit" name="unit" required></select>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:1rem;">
+                        <div class="form-group" style="flex:1;">
+                            <label class="form-label" id="add-unitPrice-label">Selling Price (₹ per pcs)</label>
                             <input type="number" class="form-control" name="unitPrice" required min="0" step="0.01">
                         </div>
                         <div class="form-group" style="flex:1;">
-                            <label class="form-label">Cost Price (₹)</label>
+                            <label class="form-label" id="add-costPrice-label">Cost Price (₹ per pcs)</label>
                             <input type="number" class="form-control" name="costPrice" required min="0" step="0.01">
                         </div>
                     </div>
                     <div style="display:flex; gap:1rem;">
                         <div class="form-group" style="flex:1;">
-                            <label class="form-label">Initial Stock</label>
-                            <input type="number" class="form-control" name="initialStock" required min="0">
+                            <label class="form-label" id="add-stock-label">Initial Stock (pcs)</label>
+                            <input type="number" class="form-control" name="initialStock" required min="0" step="0.001" placeholder="e.g. 20">
                         </div>
                         <div class="form-group" style="flex:1;">
-                            <label class="form-label">Reorder Level</label>
-                            <input type="number" class="form-control" name="reorderLevel" required min="0">
+                            <label class="form-label" id="add-reorder-label">Reorder Level (pcs)</label>
+                            <input type="number" class="form-control" name="reorderLevel" required min="0" step="0.001" placeholder="e.g. 5">
                         </div>
                     </div>
                     <div class="form-group">
@@ -208,7 +237,7 @@
                     <div class="form-group">
                         <label class="form-label">Quantity Received (to add)</label>
                         <input type="number" class="form-control" id="restock-qty" name="qty"
-                               required min="1" placeholder="e.g. 50" style="font-size:1.1rem;font-weight:600;">
+                               required min="0.001" step="0.001" placeholder="e.g. 20" style="font-size:1.1rem;font-weight:600;">
                     </div>
                     <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:-0.5rem;padding-left:0.2rem;">
                         New stock will be: <strong id="restock-new-total" style="color:var(--success);">—</strong>
@@ -235,26 +264,49 @@
                 <input type="hidden" id="edit-product-id">
                 <div class="modal-body">
                     <div class="form-group">
+                        <label class="form-label">Product Picture (Optional)</label>
+                        <div style="display:flex;align-items:center;gap:0.85rem;flex-wrap:wrap;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:0.75rem;">
+                            <div id="edit-image-preview" style="width:54px;height:54px;border-radius:10px;background:rgba(99,102,241,0.12);border:1px dashed rgba(99,102,241,0.35);display:flex;align-items:center;justify-content:center;font-size:1.4rem;overflow:hidden;flex-shrink:0;">🖼️</div>
+                            <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:0.45rem;">
+                                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                                    <label class="btn btn-outline" style="padding:0.35rem 0.75rem;font-size:0.78rem;cursor:pointer;margin:0;">
+                                        📷 Change Photo
+                                        <input type="file" id="edit-image-file" accept="image/*" style="display:none;">
+                                    </label>
+                                    <button type="button" id="edit-image-clear" class="btn btn-outline" style="padding:0.35rem 0.65rem;font-size:0.78rem;display:none;">Remove</button>
+                                </div>
+                                <input type="url" class="form-control" id="edit-image-url-input" placeholder="Or paste https:// image URL..." style="padding:0.4rem 0.65rem;font-size:0.8rem;">
+                            </div>
+                        </div>
+                        <input type="hidden" name="imageUrl" id="edit-image-url">
+                    </div>
+                    <div class="form-group">
                         <label class="form-label">Product Name</label>
                         <input type="text" class="form-control" id="edit-name" name="name" required>
                     </div>
-                    <div class="form-group">
-                        <label class="form-label">Category</label>
-                        <select class="form-control category-select" id="edit-category" name="category" required></select>
+                    <div style="display:flex; gap:1rem;">
+                        <div class="form-group" style="flex:1;">
+                            <label class="form-label">Category</label>
+                            <select class="form-control category-select" id="edit-category" name="category" required></select>
+                        </div>
+                        <div class="form-group" style="flex:1;">
+                            <label class="form-label">Measurement Unit</label>
+                            <select class="form-control unit-select" id="edit-unit" name="unit" required></select>
+                        </div>
                     </div>
                     <div style="display:flex; gap:1rem;">
                         <div class="form-group" style="flex:1;">
-                            <label class="form-label">Unit Price (₹)</label>
+                            <label class="form-label" id="edit-unitPrice-label">Unit Price (₹)</label>
                             <input type="number" class="form-control" id="edit-unitPrice" name="unitPrice" required min="0" step="0.01">
                         </div>
                         <div class="form-group" style="flex:1;">
-                            <label class="form-label">Cost Price (₹)</label>
+                            <label class="form-label" id="edit-costPrice-label">Cost Price (₹)</label>
                             <input type="number" class="form-control" id="edit-costPrice" name="costPrice" required min="0" step="0.01">
                         </div>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Reorder Level</label>
-                        <input type="number" class="form-control" id="edit-reorderLevel" name="reorderLevel" required min="0">
+                        <label class="form-label" id="edit-reorder-label">Reorder Level</label>
+                        <input type="number" class="form-control" id="edit-reorderLevel" name="reorderLevel" required min="0" step="0.001">
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -270,6 +322,7 @@
 
     <script src="js/components.js"></script>
     <script src="js/ui.js"></script>
+    <script src="js/measurements.js"></script>
     <script src="js/api.js"></script>
     <script src="js/inventory.js"></script>
 </body>

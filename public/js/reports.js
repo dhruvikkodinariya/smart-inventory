@@ -213,7 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td style="color:var(--text-secondary)">${i + 1}</td>
                 <td><strong>${escHtml(s.productName || '—')}</strong></td>
                 <td style="color:var(--text-secondary)">${escHtml(s.categoryName || '—')}</td>
-                <td><strong>${s.quantitySold ?? 0}</strong></td>
+                <td><strong>${s.quantitySold ?? 0} ${escHtml(s.saleUnit || s.baseUnit || '')}</strong></td>
                 <td style="color:var(--text-secondary)">${formatCurrency(s.unitPrice)}</td>
                 <td><strong style="color:#34d399">${formatCurrency(s.totalAmount)}</strong></td>
                 <td style="color:var(--text-secondary)">${dateStr}</td>
@@ -241,7 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ];
 
         // Sheet 2: All Transactions
-        const txnHeaders = ['#', 'Product', 'Category', 'Qty Sold', 'Unit Price (₹)', 'Total (₹)', 'Date', 'Sold By'];
+        const txnHeaders = ['#', 'Product', 'Category', 'Qty Sold', 'Unit', 'Unit Price (₹)', 'Total (₹)', 'Date', 'Sold By'];
         const txnRows = sales.map((s, i) => {
             const ts = s.transactionDate?._seconds
                 ? new Date(s.transactionDate._seconds * 1000) : new Date();
@@ -250,6 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 s.productName || '—',
                 s.categoryName || '—',
                 s.quantitySold ?? 0,
+                s.saleUnit || s.baseUnit || 'pcs',
                 s.unitPrice ?? 0,
                 s.totalAmount ?? 0,
                 ts.toLocaleDateString('en-GB'),

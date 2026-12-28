@@ -25,6 +25,9 @@ const verifyToken = async (req, res, next) => {
     }
 
     const userData = userDoc.data();
+    if (userData.disabled === true) {
+      return res.status(403).json({ error: 'Forbidden: Account has been disabled by administrator.' });
+    }
 
     // ── Auto-migrate old users that don't have businessId yet ─────────────
     // These are users who registered before the multi-tenancy update.

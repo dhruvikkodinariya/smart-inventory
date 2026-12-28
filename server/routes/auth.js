@@ -1,40 +1,79 @@
+const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
 const { auth, db, Timestamp } = require('../firebase-admin');
 const { sendOtpEmail } = require('../emailService');
+const { createRateLimiter } = require('../middleware/security');
+const { sanitizeText } = require('../utils/validators');
+const { logAuditEvent } = require('../utils/auditLog');
+
+const otpSendLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 10,
+  keyPrefix: 'otp-send',
+  message: 'Too many OTP requests. Please wait 15 minutes before trying again.',
+});
+const otpVerifyLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 20,
+  keyPrefix: 'otp-verify',
+  message: 'Too many verification attempts. Please wait 15 minutes.',
+});
+const authActionLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 30,
+  keyPrefix: 'auth-action',
+  message: 'Too many authentication attempts. Please try again later.',
+});
 
 // ── Helper: Generate a short unique Join Code ─────────────────────────────
 function generateJoinCode(businessName) {
-  const prefix = businessName.replace(/\s+/g, '').substring(0, 2).toUpperCase();
-  const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+  const prefix = businessName.replace(/[^A-Za-z0-9]/g, '').substring(0, 2).toUpperCase() || 'BZ';
+  const suffix = crypto.randomBytes(3).toString('hex').substring(0, 4).toUpperCase();
   return `${prefix}-${suffix}`;
 }
 
-// ── Helper: Generate 6-digit OTP ──────────────────────────────────────────
+// ── Helper: Cryptographically random 6-digit OTP ──────────────────────────
 function generateOtp() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 }
 
 // ── POST /send-otp — Send OTP to email ────────────────────────────────────
-router.post('/send-otp', async (req, res, next) => {
+router.post('/send-otp', otpSendLimiter, async (req, res, next) => {
   try {
     const { email, name } = req.body;
     const normalizedEmail = (email || '').trim().toLowerCase();
-    if (!normalizedEmail) return res.status(400).json({ error: 'Email is required.' });
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'A valid email address is required.' });
+    }
+
+    const existingOtp = await db.collection('otpStore').doc(normalizedEmail).get();
+    if (existingOtp.exists) {
+      const prev = existingOtp.data();
+      if (prev.lastSentAt && Date.now() - prev.lastSentAt < 30_000) {
+        const waitSec = Math.ceil((30_000 - (Date.now() - prev.lastSentAt)) / 1000);
+        return res.status(429).json({ error: `Please wait ${waitSec}s before requesting another OTP.` });
+      }
+    }
 
     const otp = generateOtp();
-    const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+    const nowMs = Date.now();
+    const expiresAt = nowMs + 10 * 60 * 1000; // 10 minutes
+    const safeName = sanitizeText(name || 'User', 'Name', { required: false, maxLen: 80 }) || 'User';
 
-    // Store OTP in Firestore (keyed by normalized email)
+    // Store OTP in Firestore (keyed by normalized email) with brute-force counter
     await db.collection('otpStore').doc(normalizedEmail).set({
       otp,
       expiresAt,
+      lastSentAt: nowMs,
+      attempts: 0,
+      verified: false,
       email: normalizedEmail,
       createdAt: Timestamp.now(),
     });
 
     // Send OTP email (real or Ethereal test)
-    const result = await sendOtpEmail(normalizedEmail, otp, name || 'User');
+    const result = await sendOtpEmail(normalizedEmail, otp, safeName);
 
     return res.json({
       message: result.usingReal
@@ -52,30 +91,38 @@ router.post('/send-otp', async (req, res, next) => {
 });
 
 // ── POST /verify-otp — Verify OTP ─────────────────────────────────────────
-router.post('/verify-otp', async (req, res, next) => {
+router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
   try {
     const { email, otp } = req.body;
     const normalizedEmail = (email || '').trim().toLowerCase();
     if (!normalizedEmail || !otp) return res.status(400).json({ error: 'Email and OTP are required.' });
 
-    const otpDoc = await db.collection('otpStore').doc(normalizedEmail).get();
+    const otpRef = db.collection('otpStore').doc(normalizedEmail);
+    const otpDoc = await otpRef.get();
     if (!otpDoc.exists) {
       return res.status(400).json({ error: 'No OTP found for this email. Please request a new OTP.' });
     }
 
-    const { otp: storedOtp, expiresAt } = otpDoc.data();
+    const { otp: storedOtp, expiresAt, attempts = 0 } = otpDoc.data();
 
     if (Date.now() > expiresAt) {
-      await db.collection('otpStore').doc(normalizedEmail).delete();
+      await otpRef.delete();
       return res.status(400).json({ error: 'OTP has expired. Please request a new one.' });
     }
 
-    if (otp.trim() !== storedOtp) {
-      return res.status(400).json({ error: 'Invalid OTP. Please check and try again.' });
+    if (attempts >= 5) {
+      await otpRef.delete();
+      return res.status(429).json({ error: 'Too many invalid OTP attempts. Please request a new OTP.' });
+    }
+
+    if (String(otp).trim() !== storedOtp) {
+      await otpRef.set({ attempts: attempts + 1 }, { merge: true });
+      const remaining = Math.max(0, 4 - attempts);
+      return res.status(400).json({ error: `Invalid OTP. ${remaining} attempt(s) remaining.` });
     }
 
     // Mark as verified
-    await db.collection('otpStore').doc(normalizedEmail).set({ verified: true }, { merge: true });
+    await otpRef.set({ verified: true, attempts: 0 }, { merge: true });
 
     return res.json({ message: 'Email verified successfully!', verified: true });
   } catch (error) {
@@ -84,13 +131,14 @@ router.post('/verify-otp', async (req, res, next) => {
 });
 
 // ── POST /register ────────────────────────────────────────────────────────
-router.post('/register', async (req, res, next) => {
+router.post('/register', authActionLimiter, async (req, res, next) => {
   try {
     const { idToken, name, email, role, adminCode, businessName, joinCode } = req.body;
     const normalizedEmail = (email || '').trim().toLowerCase();
     if (!idToken || !name || !normalizedEmail) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
+    const cleanName = sanitizeText(name, 'Name', { maxLen: 80 });
 
     // ── OTP Verification Check ─────────────────────────────────────────────
     const otpDoc = await db.collection('otpStore').doc(normalizedEmail).get();
@@ -101,23 +149,32 @@ router.post('/register', async (req, res, next) => {
     const decodedToken = await auth.verifyIdToken(idToken);
     const uid = decodedToken.uid;
 
+    // Bind OTP-verified email strictly to the authenticated Firebase token's email
+    if (decodedToken.email && decodedToken.email.trim().toLowerCase() !== normalizedEmail) {
+      return res.status(403).json({ error: 'Authenticated email does not match OTP-verified email.' });
+    }
+
+    // Prevent overwriting an already-registered user profile
+    const existingUser = await db.collection('users').doc(uid).get();
+    if (existingUser.exists) {
+      return res.status(409).json({ error: 'Account is already registered. Please sign in instead.' });
+    }
+
     // ── ADMIN: Creates a new business ─────────────────────────────────────
     if (role === 'Admin') {
       const secretCode = process.env.ADMIN_SECRET_CODE;
       if (!adminCode || adminCode !== secretCode) {
         return res.status(403).json({ error: 'Invalid Admin code. Contact your system administrator.' });
       }
-      if (!businessName || !businessName.trim()) {
-        return res.status(400).json({ error: 'Business name is required for Admin registration.' });
-      }
+      const cleanBizName = sanitizeText(businessName, 'Business name', { maxLen: 100 });
 
       const businessRef = db.collection('businesses').doc();
       const businessId  = businessRef.id;
-      const code        = generateJoinCode(businessName.trim());
+      const code        = generateJoinCode(cleanBizName);
       const now         = Timestamp.now();
 
       const businessData = {
-        businessName: businessName.trim(),
+        businessName: cleanBizName,
         ownerId:  uid,
         joinCode: code,
         createdAt: now
@@ -125,8 +182,8 @@ router.post('/register', async (req, res, next) => {
 
       const userData = {
         uid,
-        name,
-        email,
+        name: cleanName,
+        email: normalizedEmail,
         role: 'Admin',
         businessId,
         createdAt: now
@@ -137,14 +194,22 @@ router.post('/register', async (req, res, next) => {
       batch.set(db.collection('users').doc(uid), userData);
       await batch.commit();
 
-      // Clean up OTP record
+      // Clean up OTP record & log business creation
       await db.collection('otpStore').doc(normalizedEmail).delete().catch(() => {});
+      await logAuditEvent(businessId, {
+        action: 'BUSINESS_CREATED',
+        resourceType: 'business',
+        resourceId: businessId,
+        actor: userData,
+        details: { businessName: cleanBizName },
+        ip: req.ip,
+      });
 
       return res.json({
         message: 'Business created & Admin registered',
         user: userData,
         businessId,
-        businessName: businessName.trim(),
+        businessName: cleanBizName,
         joinCode: code   // ← Admin shares this with their Managers/Staff
       });
     }
@@ -172,17 +237,25 @@ router.post('/register', async (req, res, next) => {
 
       const userData = {
         uid,
-        name,
-        email,
+        name: cleanName,
+        email: normalizedEmail,
         role,
         businessId,
         createdAt: now
       };
 
-      await db.collection('users').doc(uid).set(userData, { merge: true });
+      await db.collection('users').doc(uid).set(userData);
 
-      // Clean up OTP record
+      // Clean up OTP record & log manager join
       await db.collection('otpStore').doc(normalizedEmail).delete().catch(() => {});
+      await logAuditEvent(businessId, {
+        action: 'MANAGER_JOINED',
+        resourceType: 'user',
+        resourceId: uid,
+        actor: userData,
+        details: { email: normalizedEmail },
+        ip: req.ip,
+      });
 
       return res.json({
         message: `${role} registered & joined business`,
@@ -200,7 +273,7 @@ router.post('/register', async (req, res, next) => {
 });
 
 // ── POST /login ───────────────────────────────────────────────────────────
-router.post('/login', async (req, res, next) => {
+router.post('/login', authActionLimiter, async (req, res, next) => {
   try {
     const { idToken } = req.body;
     if (!idToken) return res.status(400).json({ error: 'Missing idToken' });
@@ -214,6 +287,9 @@ router.post('/login', async (req, res, next) => {
     }
 
     const userData   = userDoc.data();
+    if (userData.disabled === true) {
+      return res.status(403).json({ error: 'Account has been disabled by administrator.' });
+    }
     const businessId = userData.businessId;
 
     // Fetch business info
@@ -251,8 +327,13 @@ router.put('/profile', async (req, res, next) => {
     }
 
     const updates = {};
-    if (photoURL !== undefined) updates.photoURL = photoURL;
-    if (name && name.trim())    updates.name = name.trim();
+    if (photoURL !== undefined) {
+      if (photoURL !== '' && photoURL !== null && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(photoURL) && !/^https:\/\//i.test(photoURL)) {
+        return res.status(400).json({ error: 'Invalid profile image format.' });
+      }
+      updates.photoURL = photoURL;
+    }
+    if (name && name.trim()) updates.name = sanitizeText(name, 'Name', { maxLen: 80 });
 
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ error: 'Nothing to update.' });

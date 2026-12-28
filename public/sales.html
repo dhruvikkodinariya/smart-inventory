@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Log Sale — StockSense</title>
     <meta name="description" content="StockSense — Log sales transactions and track daily revenue.">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/tables.css">
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -99,16 +105,33 @@
                                 <option value="">Loading products...</option>
                             </select>
                         </div>
-                        <div class="form-group d-flex justify-content-between align-items-center bg-dark p-3 rounded" style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 8px;">
+                        <div id="sale-product-preview" style="display:none;align-items:center;gap:0.85rem;background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.22);border-radius:10px;padding:0.75rem 0.9rem;margin-bottom:1rem;">
+                            <div id="sale-product-thumb"></div>
+                            <div style="flex:1;min-width:0;">
+                                <div id="sale-product-title" style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+                                <div id="sale-product-rate" style="font-size:0.8rem;color:var(--text-secondary);margin-top:0.15rem;"></div>
+                            </div>
+                        </div>
+                        <div class="form-group d-flex justify-content-between align-items-center bg-dark p-3 rounded" style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 8px; display:flex; justify-content:space-between; align-items:center;">
                             <span>Current Stock:</span>
                             <strong id="current-stock-display" class="text-info" style="font-size: 1.2rem;">-</strong>
                         </div>
-                        <div class="form-group mt-4">
-                            <label class="form-label">Quantity Sold</label>
-                            <input type="number" class="form-control" id="sale-qty" required min="1" placeholder="Enter quantity">
+                        <div style="display:flex; gap:0.75rem; margin-top:1rem; flex-wrap:wrap;">
+                            <div class="form-group" style="flex:2; min-width:150px; margin-bottom:0;">
+                                <label class="form-label">Quantity Sold</label>
+                                <input type="number" class="form-control" id="sale-qty" required min="0.001" step="0.001" placeholder="Enter quantity">
+                            </div>
+                            <div class="form-group" style="flex:1; min-width:120px; margin-bottom:0;">
+                                <label class="form-label">Billing Unit</label>
+                                <select class="form-control" id="sale-unit">
+                                    <option value="pcs">pcs</option>
+                                </select>
+                            </div>
                         </div>
+                        <div id="sale-quick-presets" style="display:none; flex-wrap:wrap; gap:0.4rem; margin-top:0.75rem;"></div>
+                        <div id="sale-conversion-hint" style="font-size:0.78rem; color:var(--text-secondary); margin-top:0.65rem; min-height:1.1rem;"></div>
                         <div class="form-group mt-4 text-center">
-                            <div class="form-label">Total Amount</div>
+                            <div class="form-label">Total Bill Amount</div>
                             <div class="stat-value text-success" id="sale-total" style="font-size: 2rem;">₹0</div>
                         </div>
                         <button type="submit" class="btn btn-primary mt-4" style="width: 100%; padding: 1rem;">Record Sale</button>
@@ -142,6 +165,7 @@
 
     <script src="js/components.js"></script>
     <script src="js/ui.js"></script>
+    <script src="js/measurements.js"></script>
     <script src="js/api.js"></script>
     <script src="js/sales.js"></script>
 </body>
