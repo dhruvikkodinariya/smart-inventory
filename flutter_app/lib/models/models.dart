@@ -282,7 +282,7 @@ class BillLineItem {
       categoryName: (json['categoryName'] ?? '—').toString(),
       quantitySold: (json['quantitySold'] as num?)?.toDouble() ?? 0,
       saleUnit: (json['saleUnit'] ?? json['baseUnit'] ?? 'pcs').toString(),
-      deductedBaseQty: (json['deductedBaseQty'] as num?)?.toDouble() ?? 0,
+      deductedBaseQty: ((json['deductedBaseQty'] ?? json['baseQuantityDeducted']) as num?)?.toDouble() ?? 0,
       baseUnit: (json['baseUnit'] ?? 'pcs').toString(),
       unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
       lineTotal: (json['lineTotal'] as num?)?.toDouble() ?? 0,
@@ -325,7 +325,7 @@ class BillRecord {
     this.createdAt,
   });
 
-  bool get isVoid => status == 'void';
+  bool get isVoid => status == 'voided' || status == 'void';
 
   factory BillRecord.fromJson(Map<String, dynamic> json) {
     final rawItems = (json['items'] as List?) ?? const [];

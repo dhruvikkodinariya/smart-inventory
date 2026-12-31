@@ -117,8 +117,11 @@ async function runScheduledAlertEmails() {
 }
 
 function startAlertScheduler() {
-  if (!isSmtpConfigured()) {
-    console.warn('[Scheduler] ⚠️ Real Gmail SMTP is not configured in .env yet (SMTP_EMAIL / SMTP_PASSWORD). Using Ethereal test mode until configured.');
+  const hasHttpEmail = Boolean(process.env.RESEND_API_KEY || process.env.BREVO_API_KEY);
+  if (!hasHttpEmail && !isSmtpConfigured()) {
+    console.warn('[Scheduler] ⚠️ Real email provider is not configured in .env yet (RESEND_API_KEY, BREVO_API_KEY, or SMTP_EMAIL/SMTP_PASSWORD). Using Ethereal test mode until configured.');
+  } else if (hasHttpEmail) {
+    console.log(`[Scheduler] 📧 Real HTTPS email provider enabled (${process.env.RESEND_API_KEY ? 'Resend' : 'Brevo'}).`);
   } else {
     console.log(`[Scheduler] 📧 Real Gmail SMTP enabled (${(process.env.SMTP_EMAIL || '').trim()}).`);
   }

@@ -262,9 +262,10 @@ router.delete('/:id', verifyToken, checkRole(['Admin']), async (req, res, next) 
       });
 
       const pids = Array.from(restoreMap.keys());
-      const invDocs = await Promise.all(
-        pids.map(pid => t.get(bizCol(businessId, 'inventory').doc(pid)))
-      );
+      const [invDocs, linkedSalesSnap] = await Promise.all([
+        Promise.all(pids.map(pid => t.get(bizCol(businessId, 'inventory').doc(pid)))),
+        t.get(bizCol(businessId, 'sales').where('billId', '==', id)),
+      ]);
 
       const now = Timestamp.now();
       invDocs.forEach((doc, idx) => {
@@ -275,6 +276,11 @@ router.delete('/:id', verifyToken, checkRole(['Admin']), async (req, res, next) 
           currentStock: roundQty(current + restoreMap.get(pid), 3),
           updatedAt: now,
         });
+      });
+
+      // Remove linked sales records inside the same transaction so Reports & Analytics stay accurate
+      linkedSalesSnap.docs.forEach((saleDoc) => {
+        t.delete(saleDoc.ref);
       });
 
       t.update(billRef, { status: 'voided', voidedAt: now, voidedBy: req.user.uid });

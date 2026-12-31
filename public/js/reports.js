@@ -186,9 +186,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // ── Transactions Table ────────────────────────────────────────────
         renderTransactions(sales, '');
 
-        txnSearch.addEventListener('input', () => {
+        txnSearch.oninput = () => {
             renderTransactions(sales, txnSearch.value);
-        });
+        };
     }
 
     function renderTransactions(sales, searchTerm) {
@@ -274,7 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Transactions sheet
         const ws2 = XLSX.utils.aoa_to_sheet([txnHeaders, ...txnRows]);
-        ws2['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 16 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 18 }];
+        ws2['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 18 }];
         XLSX.utils.book_append_sheet(wb, ws2, 'Transactions');
 
         // Product Summary sheet

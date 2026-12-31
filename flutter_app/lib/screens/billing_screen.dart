@@ -495,7 +495,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                   decoration: const InputDecoration(labelText: 'Discount Type'),
                                   items: const [
                                     DropdownMenuItem(value: 'percent', child: Text('Percent (%)')),
-                                    DropdownMenuItem(value: 'flat', child: Text('Flat (₹)')),
+                                    DropdownMenuItem(value: 'amount', child: Text('Flat (₹)')),
                                   ],
                                   onChanged: (v) => setState(() => _discountType = v ?? 'percent'),
                                 ),

@@ -204,7 +204,8 @@ async function reqJson(baseUrl, method, urlPath, { token, body, ip } = {}) {
         sentEmails.push({ type: 'reset', to, otp, name });
         return { usingReal: true, previewUrl: null, smtpError: null };
       },
-      sendAlertDigestEmail: async () => ({ usingReal: true }),
+      sendStockAlertEmail: async () => ({ usingReal: true }),
+      isSmtpConfigured: () => true,
     },
   };
 
@@ -372,12 +373,39 @@ async function reqJson(baseUrl, method, urlPath, { token, body, ip } = {}) {
       assert.strictEqual(mockFb.store.get(`businesses/biz-1/inventory/${sugarId}`).currentStock, 19.5);
       assert.strictEqual(mockFb.store.get(`businesses/biz-1/inventory/${syrupId}`).currentStock, 10);
 
+      // Voided bill sales entries must also be removed from Reports & Sales
+      const repAfterVoid = await reqJson(baseUrl, 'GET', '/api/reports/sales?range=month', { token: adminToken });
+      assert.strictEqual(repAfterVoid.status, 200);
+      assert.strictEqual(repAfterVoid.data.totals.totalRevenue, 30);
+
       const secondVoid = await reqJson(baseUrl, 'DELETE', `/api/bills/${billId}`, { token: adminToken });
       assert.strictEqual(secondVoid.status, 400);
 
       const logs = await reqJson(baseUrl, 'GET', '/api/audit-logs', { token: adminToken });
       assert.strictEqual(logs.status, 200);
       assert(Array.isArray(logs.data.logs) && logs.data.logs.some((l) => l.action === 'BILL_VOIDED'), 'Expected BILL_VOIDED audit log');
+    });
+
+    await test('Module:Inventory+ProductsUpdate+Seed', 'Inventory restock, product update, and Admin-only Seed endpoint work', async () => {
+      const invPut = await reqJson(baseUrl, 'PUT', `/api/inventory/${sugarId}`, {
+        token: managerToken,
+        body: { currentStock: 25, reorderLevel: 6 },
+      });
+      assert.strictEqual(invPut.status, 200);
+      assert.strictEqual(mockFb.store.get(`businesses/biz-1/inventory/${sugarId}`).currentStock, 25);
+
+      const prodPut = await reqJson(baseUrl, 'PUT', `/api/products/${sugarId}`, {
+        token: managerToken,
+        body: { unitPrice: 64 },
+      });
+      assert.strictEqual(prodPut.status, 200);
+      assert.strictEqual(mockFb.store.get(`businesses/biz-1/inventory/${sugarId}`).unitPrice, 64);
+
+      const staffSeed = await reqJson(baseUrl, 'POST', '/api/seed', { token: managerToken });
+      assert.strictEqual(staffSeed.status, 403);
+      const adminSeed = await reqJson(baseUrl, 'POST', '/api/seed', { token: adminToken });
+      assert.strictEqual(adminSeed.status, 200);
+      assert(adminSeed.data.productsCreated >= 30, 'Expected demo seed products created');
     });
 
     await test('Module:Notices+Notifications+Reports', 'Notices CRUD, notifications feed, and reports endpoint work', async () => {
@@ -402,10 +430,31 @@ async function reqJson(baseUrl, method, urlPath, { token, body, ip } = {}) {
     server.close();
   }
 
-  console.log('\n=== 4. CLOUDFLARE EDGE API ROUTER TESTS ===');
+  console.log('\n=== 4. CLOUDFLARE EDGE API & EMAIL TESTS ===');
   const { handleApiRequest } = await import('../cloudflare/apiRouter.js');
+  const { sendOtpEmailEdge } = await import('../cloudflare/emailEdge.js');
   const mockEnv = { FIREBASE_PROJECT_ID: 'stocksense-be728', SMTP_FROM_NAME: 'StockSense' };
   const mockCtx = { waitUntil: (p) => Promise.resolve(p).catch(() => {}) };
+
+  await test('Email:Edge', 'Edge email handles missing provider cleanly and sends via Resend/Brevo HTTP API', async () => {
+    const noKey = await sendOtpEmailEdge('shop@example.com', '123456', 'Shop', 'register', {});
+    assert.strictEqual(noKey.usingReal, false);
+    assert(noKey.smtpError.includes('RESEND_API_KEY') || noKey.smtpError.includes('BREVO_API_KEY'));
+
+    const origFetch = global.fetch;
+    try {
+      let capturedUrl = '';
+      global.fetch = async (url) => {
+        capturedUrl = url;
+        return new Response(JSON.stringify({ id: 'msg_123' }), { status: 200 });
+      };
+      const resendRes = await sendOtpEmailEdge('shop@example.com', '654321', 'Shop', 'password_reset', { RESEND_API_KEY: 're_test_123' });
+      assert.strictEqual(resendRes.usingReal, true);
+      assert.strictEqual(capturedUrl, 'https://api.resend.com/emails');
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
 
   await test('Edge', 'GET /api/health returns 200 cloudflare-workers', async () => {
     const resp = await handleApiRequest(new Request('https://edge.local/api/health'), mockEnv, mockCtx);

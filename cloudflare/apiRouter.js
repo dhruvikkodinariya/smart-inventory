@@ -1403,6 +1403,10 @@ export async function handleApiRequest(request, env, ctx) {
       }
       if (method === 'DELETE') {
         requireRole(user, ['Admin']);
+        const linkedSales = await db.query(`businesses/${businessId}/sales`, {
+          wheres: [['billId', '==', id]],
+        }).catch(() => []);
+
         await db.runTransaction(async (tx) => {
           const bill = await tx.get(`businesses/${businessId}/bills/${id}`);
           if (!bill) throw httpError(404, 'Bill not found');
@@ -1424,6 +1428,9 @@ export async function handleApiRequest(request, env, ctx) {
               updatedAt: now,
             });
           });
+          for (const sale of linkedSales) {
+            tx.delete(`businesses/${businessId}/sales/${sale.id}`);
+          }
           tx.update(`businesses/${businessId}/bills/${id}`, { status: 'voided', voidedAt: now, voidedBy: user.uid });
           tx.set(`businesses/${businessId}/auditLogs/${randomFirestoreId()}`, {
             action: 'BILL_VOIDED',
